@@ -1,130 +1,89 @@
+; ============================================================
+; Dockless - per-user installer (no UAC, no admin)
+; ============================================================
+; The installer only copies files into the current user's profile:
+;   {localappdata}\Programs\Dockless        application files
+;   {localappdata}\Dockless\data\...        VM disk / logs / state (runtime)
+;   {localappdata}\Dockless\config          user config (runtime)
+;
+; It never:
+;   * installs or removes a TAP driver
+;   * runs gen-tap.ps1 / uninstall-tap.ps1
+;   * writes HKLM (no DOCKER_HOST, no system PATH)
+;   * edits the system hosts file
+;   * sets RUNASADMIN
+;   * requests elevation of any kind
+;
+; Layout installed (identical to the portable ZIP):
+;   {app}\Dockless.exe
+;   {app}\qemu\...
+;   {app}\scripts\start_vm.bat, poweroff_vm.bat
+;   {app}\kernel\vmlinuz-virt, initramfs-virt
+;   {app}\guest\alpine.qcow2, guest-provision.sh
+;   {app}\config.xml
+; ============================================================
+
+#ifndef SourceRoot
+  #define SourceRoot "."
+#endif
+
 [Setup]
 AppName=Dockless
-AppVersion=1.0
-UninstallDisplayName=Dockless ( Octaoss )
+AppVersion=1.0.2
+AppPublisher=Dockless
+UninstallDisplayName=Dockless
 WizardStyle=modern
-DefaultDirName={autopf}\Dockless
+; Per-user install. This is what keeps the UAC prompt away.
+PrivilegesRequired=lowest
+DefaultDirName={localappdata}\Programs\Dockless
 DefaultGroupName=Dockless
+DisableProgramGroupPage=no
 OutputDir=Output
-OutputBaseFilename=Dockless_Installer
-SetupIconFile=app\src\icon.ico
-LicenseFile=LICENSE
-PrivilegesRequired=admin
-ChangesEnvironment=yes
-ArchitecturesInstallIn64BitMode=x64compatible
+OutputBaseFilename=Dockless_Setup
+SetupIconFile={#SourceRoot}\icon.ico
+LicenseFile={#SourceRoot}\LICENSE
+ArchitecturesInstallIn64BitMode=x64
+Compression=lzma2/max
+SolidCompression=yes
 
 [Files]
-; Ignore all .py files and others explicitly per requirements, but we use explicit inclusion so they are ignored by default.
-Source: "app\src\icon.ico"; DestDir: "{app}\app\src"; Flags: ignoreversion
-Source: "bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "driver\*"; DestDir: "{app}\driver"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "kernel\*"; DestDir: "{app}\kernel"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "vm\alpine.qcow2"; DestDir: "{app}\vm"; Flags: ignoreversion
-Source: "gen-tap.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "uninstall-tap.ps1"; DestDir: "{app}"; Flags: ignoreversion
+; Application + emulator + guest assets. Everything is read-only input;
+; writable runtime state is created under {localappdata}\Dockless at run time.
+Source: "{#SourceRoot}\Dockless.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceRoot}\qemu\*"; DestDir: "{app}\qemu"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\kernel\*"; DestDir: "{app}\kernel"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\guest\*"; DestDir: "{app}\guest"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\config.xml"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceRoot}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Dirs]
+; Runtime data directories, owned by the current user. Created before
+; first launch so the app never needs write access to {app}.
+Name: "{localappdata}\Dockless\data\vm"
+Name: "{localappdata}\Dockless\data\disks"
+Name: "{localappdata}\Dockless\data\logs"
+Name: "{localappdata}\Dockless\data\state"
+Name: "{localappdata}\Dockless\config"
 
 [Icons]
-Name: "{group}\Dockless"; Filename: "{app}\bin\Dockless.exe"; WorkingDir: "{app}\bin"; IconFilename: "{app}\app\src\icon.ico"
-Name: "{commondesktop}\Dockless"; Filename: "{app}\bin\Dockless.exe"; WorkingDir: "{app}\bin"; IconFilename: "{app}\app\src\icon.ico"; Tasks: desktopicon
+; Current user's start menu and desktop only.
+Name: "{userprograms}\Dockless"; Filename: "{app}\Dockless.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\Dockless"; Filename: "{app}\Dockless.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Run]
-; Run gen-tap.ps1
-Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\gen-tap.ps1"""; Flags: waituntilterminated runhidden
-; Fix permissions for SSH key to prevent "unprotected private key file" error
-Filename: "icacls.exe"; Parameters: """{app}\bin\scripts\sshkeys_vm"" /inheritance:r /grant:r ""Administrators:(F)"" /grant:r ""SYSTEM:(F)"""; Flags: waituntilterminated runhidden
-; Run Dockless.exe after install
-Filename: "{app}\bin\Dockless.exe"; Description: "{cm:LaunchProgram,Dockless}"; Flags: nowait postinstall skipifsilent
-
-[UninstallRun]
-; Run uninstall-tap.ps1
-Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\uninstall-tap.ps1"""; Flags: waituntilterminated runhidden; RunOnceId: "UninstallTap"
+Filename: "{app}\Dockless.exe"; Description: "{cm:LaunchProgram,Dockless}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}"
-
-[Registry]
-Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: string; ValueName: "DOCKER_HOST"; ValueData: "tcp://192.168.100.2:2375"; Flags: createvalueifdoesntexist uninsdeletevalue
-Root: HKLM; Subkey: "Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"; ValueType: string; ValueName: "{app}\bin\Dockless.exe"; ValueData: "~ RUNASADMIN"; Flags: uninsdeletevalue
+; Remove runtime data owned by this per-user install. Nothing here needs admin.
+Type: filesandordirs; Name: "{localappdata}\Dockless\data"
+Type: filesandordirs; Name: "{localappdata}\Dockless\config"
+Type: files; Name: "{localappdata}\Dockless\sshkeys_vm"
 
 [Code]
-const
-  HostsFile = '{sys}\drivers\etc\hosts';
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Paths: string;
-  AppDockerPath: string;
-  HostsLine: AnsiString;
-  HostsContent: AnsiString;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    // Add to PATH
-    AppDockerPath := ExpandConstant('{app}\bin\docker');
-    if RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'Path', Paths) then
-    begin
-      if Pos(';' + AppDockerPath + ';', ';' + Paths + ';') = 0 then
-      begin
-        Paths := Paths + ';' + AppDockerPath;
-        RegWriteStringValue(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'Path', Paths);
-      end;
-    end;
-
-    // Add to hosts
-    HostsLine := '192.168.100.2 dockless.local';
-    LoadStringFromFile(ExpandConstant(HostsFile), HostsContent);
-    if Pos(string(HostsLine), string(HostsContent)) = 0 then
-    begin
-      SaveStringToFile(ExpandConstant(HostsFile), HostsContent + #13#10 + HostsLine + #13#10, True);
-    end;
-  end;
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Paths: string;
-  AppDockerPath: string;
-  HostsLine: AnsiString;
-  HostsContent: AnsiString;
-  HostsLines: TArrayOfString;
-  i: Integer;
-begin
-  if CurUninstallStep = usUninstall then
-  begin
-    // Remove from PATH
-    AppDockerPath := ExpandConstant('{app}\bin\docker');
-    if RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'Path', Paths) then
-    begin
-      if Pos(';' + AppDockerPath + ';', ';' + Paths + ';') > 0 then
-      begin
-        StringChangeEx(Paths, ';' + AppDockerPath + ';', ';', True);
-        StringChangeEx(Paths, AppDockerPath + ';', '', True);
-        StringChangeEx(Paths, ';' + AppDockerPath, '', True);
-        RegWriteStringValue(HKEY_LOCAL_MACHINE, 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'Path', Paths);
-      end;
-    end;
-
-    // Remove from hosts
-    HostsLine := '192.168.100.2 dockless.local';
-    LoadStringFromFile(ExpandConstant(HostsFile), HostsContent);
-    if Pos(string(HostsLine), string(HostsContent)) > 0 then
-    begin
-      if LoadStringsFromFile(ExpandConstant(HostsFile), HostsLines) then
-      begin
-        HostsContent := '';
-        for i := 0 to GetArrayLength(HostsLines) - 1 do
-        begin
-          if Trim(HostsLines[i]) <> string(HostsLine) then
-          begin
-            if HostsContent <> '' then HostsContent := HostsContent + #13#10;
-            HostsContent := HostsContent + AnsiString(HostsLines[i]);
-          end;
-        end;
-        SaveStringToFile(ExpandConstant(HostsFile), HostsContent, False);
-      end;
-    end;
-  end;
-end;
+// No CurStepChanged / CurUninstallStepChanged logic at all: the old
+// implementation edited HKLM PATH and the system hosts file, both of which
+// are incompatible with a per-user, no-UAC installation.
