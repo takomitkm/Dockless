@@ -34,4 +34,5 @@ private:
     SOCKET m_sock;
     bool m_connected;
     bool m_capabilitiesDone;
+    int m_nextId = 0;
 };

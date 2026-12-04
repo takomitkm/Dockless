@@ -68,9 +68,25 @@ void PortForwarder::Reconcile(const std::vector<DockerPortBinding>& bindings) {
     for (const auto& b : bindings) {
         Rule r;
         r.proto = b.protocol.empty() ? "tcp" : b.protocol;
+        for (auto& ch : r.proto) ch = static_cast<char>(::tolower(static_cast<unsigned char>(ch)));
         r.hostPort = b.hostPort;
         r.guestPort = b.hostPort;  // Podman publishes the same port on the guest
         r.containerId = b.containerId;
+
+        if (r.proto != "tcp" && r.proto != "udp") {
+            Log("skip invalid protocol: " + r.proto);
+            continue;
+        }
+        if (r.hostPort < 1 || r.hostPort > 65535 || r.guestPort < 1 || r.guestPort > 65535) {
+            Log("skip invalid port: " + std::to_string(r.hostPort));
+            continue;
+        }
+        // Same protocol + host port must be unique; first (oldest) wins and
+        // the collision is logged for diagnostics.
+        if (desired.count(Key(r.proto, r.hostPort))) {
+            Log("duplicate hostfwd request for " + r.proto + ":" + std::to_string(r.hostPort));
+            continue;
+        }
         desired[Key(r.proto, r.hostPort)] = r;
     }
 

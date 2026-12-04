@@ -99,14 +99,50 @@ bool QmpClient::SendJson(const std::string& payload, std::string& response, std:
         error = "QMP not connected";
         return false;
     }
-    std::string data = payload + "\n";
-    int sent = send(m_sock, data.c_str(), static_cast<int>(data.size()), 0);
-    if (sent == SOCKET_ERROR) {
-        error = "QMP send failed";
+
+    // Add a request id so asynchronous QMP events can be skipped until the
+    // matching response arrives. QMP may interleave events at any time.
+    json request;
+    try {
+        request = json::parse(payload);
+    } catch (...) {
+        error = "QMP request serialization failed";
         return false;
     }
-    if (!ReadLine(response, error)) return false;
-    return true;
+    int id = ++m_nextId;
+    request["id"] = id;
+    std::string data = request.dump() + "\n";
+
+    // send() may accept fewer bytes than requested (partial send).
+    size_t offset = 0;
+    while (offset < data.size()) {
+        int sent = send(m_sock, data.c_str() + offset, static_cast<int>(data.size() - offset), 0);
+        if (sent <= 0) {
+            error = "QMP send failed";
+            Disconnect();
+            return false;
+        }
+        offset += static_cast<size_t>(sent);
+    }
+
+    // Read lines until the response carrying our id; ignore events.
+    for (;;) {
+        std::string line;
+        if (!ReadLine(line, error)) {
+            Disconnect();
+            return false;
+        }
+        try {
+            auto j = json::parse(line);
+            if (j.contains("event")) continue;
+            if (j.contains("id") && j["id"].is_number_integer() && j["id"].get<int>() == id) {
+                response = line;
+                return true;
+            }
+        } catch (...) {
+            // Ignore malformed/unsolicited lines; keep waiting for our id.
+        }
+    }
 }
 
 bool QmpClient::HumanMonitor(const std::string& command, std::string& output, std::string& error) {
