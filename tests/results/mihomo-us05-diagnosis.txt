@@ -1,0 +1,36 @@
+Mihomo node switching + Docker Hub diagnosis (school machine, 2026-12-05)
+=========================================================================
+User requested: switch Mihomo from the current node to "美国高速05".
+
+Actions and evidence:
+- Controller: http://127.0.0.1:9090 (external-controller from config.yaml)
+- Config: D:\yzd\proxy\run2\config.yaml, mixed-port=7890, allow-lan=false, mode=rule
+- Selector group "良心云" initial node: 🇺🇸美国高速01|CTCU|0.1x
+- Switched group "良心云" to 🇺🇸美国高速05|CTCU|0.1x via PUT /proxies/良心云
+- Verified: GET /proxies/良心云 -> now=🇺🇸美国高速05|CTCU|0.1x
+- Node delay via Mihomo API against http://www.gstatic.com/generate_204:
+    🇺🇸美国高速05|CTCU|0.1x -> 216-280 ms (OK)
+    🇺🇸美国05|流媒体|0.1x   -> 179-238 ms (OK)
+    all other CTCU/UK nodes -> 503/504
+- After restoring the Mihomo process, host curl works:
+    curl --proxy http://127.0.0.1:7890 https://registry-1.docker.io/v2/
+    -> HTTP/1.1 200 Connection established
+    -> HTTP/1.1 401 Unauthorized with WWW-Authenticate challenge
+- Repeated observation: Mihomo process started inside an SSH command is killed
+  when that SSH session closes (a known harness artifact of this machine); host
+  proxy works while the process stays alive.
+- Guest side with QEMU guestfwd (10.0.2.100:17897 -> 127.0.0.1:7890) reached
+  the registry once while Mihomo was alive:
+    HTTP/1.1 200 Connection established / HTTP/2 401 / WWW-Authenticate:
+    Bearer realm="https://auth.docker.io/token",service="registry.docker.io"
+- Podman CLI pull still failed even with explicit proxy environment and with
+  [engine] env set in containers.conf; it dialed Docker Hub IP directly and
+  timed out. This is now a Podman engine proxy propagation issue, not a
+  Mihomo/node reachability issue.
+- No changes to Mihomo config file, allow-lan, firewall, or Windows system
+  networking were made; only the in-memory selector was switched via API.
+
+Status:
+- host proxy via US05: VERIFIED (HTTP 401 challenge)
+- guestfwd proxy via US05: VERIFIED (HTTP 401 challenge while proxy alive)
+- podman pull Docker Hub: BLOCKED (Podman engine still dials registry directly)
