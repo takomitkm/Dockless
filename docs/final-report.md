@@ -120,9 +120,11 @@ qemu-system-x86_64.exe -L <app>\qemu -machine q35 -accel tcg -cpu max
 1. **当前机器无法运行安装器**：本机安全策略/安全软件阻止未签名安装器启动
    （`Start-Process` 返回 “The operation was canceled by the user”），未尝试绕过。
    同一安装包在校机以普通用户安装成功（0 失败，见校机日志）。
-2. **Docker Hub 从校机 guest 不可达**：`registry-1.docker.io` 连接超时，测试改用
-   `quay.io/libpod/alpine` + 本地构建 nginx 镜像（`localhost/nginx-local`）。
-   交付镜像本身不预装业务镜像，用户网络可达 Docker Hub 时 `podman pull` 正常。
+2. **Docker Hub 代理接入（已解决）**：校机 guest 通过 QEMU user-net 网关 `10.0.2.2:7890`
+   访问宿主 HTTP 代理（用户要求切到「美国高速05」节点后 Miaomo 7890 可用）。guest curl、
+   Podman CLI、Windows Docker-compatible API 三层 `podman pull busybox:latest` 全部实测成功
+   （0 FAIL / 0 BLOCKED，`tests/results/proxy-tests.txt`）。其余测试仍用
+   `quay.io/libpod/alpine` + 本地构建 nginx 镜像以保证可复现，交付镜像不预装业务镜像。
 3. **QEMU ACPI powerdown**：`-display none` 下 guest 无 ACPI 输入设备，`system_powerdown`
    不触发关机；GUI 会回退到 SSH `poweroff`（`poweroff_vm.bat`），已实测可用。
 4. **GUI 目视回归未自动化点击**：校机以 SSH 会话启动 GUI 只能验证进程/端口转发逻辑，

@@ -20,3 +20,4 @@ kernel/modules-*
 app/resources/scripts/sshkeys_vm
 app/resources/scripts/sshkeys_vm.pub
 guest/authorized_keys
+.tmp/

@@ -1,23 +1,54 @@
-===== Host proxy precheck =====
-[PASS] port 7890 listens only on 127.0.0.1
-[INFO] port 7897 not listening
+===== Host proxy prechecks =====
 --- host 7890 ---
+401
+--- host 7897 ---
+curl: (7) Failed to connect to registry-1.docker.io:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server000
+[PASS] host proxy reaches Docker Registry V2 (HTTP 401 challenge)
+===== Guest proxy via QEMU user networking (10.0.2.2:7890) =====
 HTTP/1.1 200 Connection established
 
-curl: (28) Connection timed out after 25006 milliseconds
---- host 7897 ---
-curl: (7) Failed to connect to registry-1.docker.io:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
-[BLOCKED] host proxy did not reach Docker Registry V2; upstream proxy is not forwarding
-===== Guest guestfwd proxy =====
+HTTP/2 401 
+date: Fri, 04 Dec 2026 19:29:15 GMT
+content-type: application/json
+content-length: 87
+docker-distribution-api-version: registry/2.0
+www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.docker.io"
+x-ratelimit-limit: 1500;w=60
+ratelimit-limit: 1500;w=60
+x-ratelimit-remaining: 1485;w=60
+ratelimit-remaining: 1485;w=60
+strict-transport-security: max-age=31536000
 
-[FAIL] guestfwd CONNECT
-[BLOCKED] guest proxy did not reach Registry V2 (upstream proxy timeout)
-===== Podman API service process environment =====
+
+[PASS] guest CONNECT reached host proxy
+[PASS] guest proxy reaches Docker Registry V2 (HTTP 401)
 ===== Podman API proxy env =====
 [PASS] podman-api conf.d carries HTTP_PROXY
 [PASS] podman-api conf.d carries HTTPS_PROXY
 [PASS] podman-api NO_PROXY set
-===== Docker Hub pull via Podman API =====
+PID=3107
+HTTPS_PROXY=http://10.0.2.2:7890
+https_proxy=http://10.0.2.2:7890
+http_proxy=http://10.0.2.2:7890
+HTTP_PROXY=http://10.0.2.2:7890
+PID=3201
 
-[BLOCKED] podman pull Docker Hub blocked by upstream proxy
-Docker Hub proxy failures: 1
+[PASS] running podman-api process carries HTTP_PROXY
+===== Docker Hub pull via Podman CLI =====
+Untagged: docker.io/library/busybox:latest
+Deleted: aaef90e065235eb0b2d9938be85d1b81add2902cf89affe2cdfa19be33476ac0
+Trying to pull docker.io/library/busybox:latest...
+Getting image source signatures
+Copying blob sha256:37bb94b0940bd40749eced2b83080d1b9912f281ac499a7247e4ce7c385792cc
+Copying config sha256:aaef90e065235eb0b2d9938be85d1b81add2902cf89affe2cdfa19be33476ac0
+Writing manifest to image destination
+aaef90e065235eb0b2d9938be85d1b81add2902cf89affe2cdfa19be33476ac0
+
+[PASS] podman pull docker.io/library/busybox succeeded
+===== Docker Hub pull via Windows Docker-compatible API =====
+{"status":"Already exists","progressDetail":{},"id":"9758c28807f2"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"f0b02e9d092d"}
+{"status":"Download complete","progressDetail":{},"id":"f0b02e9d092d"}
+{"status":"Download complete","progressDetail":{},"id":"f0b02e9d092d"}
+[PASS] Windows API pull streams Docker Hub layers
+Docker Hub proxy PASS failures: 0; BLOCKED: 0

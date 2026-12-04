@@ -10,7 +10,7 @@
 | Podman API authentication | **NONE** | rootful Libpod/Docker-compatible TCP API is unauthenticated; treat it as high privilege |
 | mTLS / SSH-tunneled API | not implemented | would require GUI `DockerClient`, cert lifecycle and Guest API changes; documented as a remaining limitation |
 | Guest SSH | per-install ED25519 key via QEMU fw_cfg; no reusable password; `PasswordAuthentication no` | `guest-provision.sh`, `start_vm.bat`, `sshkeys_vm` no longer tracked |
-| Proxy guestfwd | `10.0.2.100:17897` in guest → QEMU → `127.0.0.1:<port>` on Windows; no LAN listener | `proxy-tests.ps1`, no Mihomo LAN/allow-lan change |
+| Proxy via QEMU user-net gateway | guest reaches `10.0.2.2:<port>` (QEMU slirp gateway maps to host loopback); no guestfwd, no LAN listener | `proxy-tests.ps1`, no Mihomo LAN/allow-lan change |
 | Proxy credentials | not supported/stored | config carries scheme/host/port only; no auth fields, no log output of secrets |
 
 ## Findings
@@ -21,6 +21,8 @@
    removed; per-install key generated at runtime in `%LOCALAPPDATA%\Dockless`, ACL restricted to the
    current user; public key injected through `-fw_cfg`.
 3. **Proxy address leaking into containers (prevented)**. `containers.conf` sets `http_proxy=false`
-   so the guest-only `10.0.2.100` address is not inherited by user containers.
-4. **Upstream proxy availability (external)**. School Mihomo on 7890 accepts CONNECT but currently
-   times out for Docker Hub; 7897 not listening. No host proxy configuration was changed.
+   so the guest-only `10.0.2.2` proxy address is not inherited by user containers; only the Podman
+   engine/API processes get proxy env (via `/etc/conf.d/podman-api` and `[engine] env`).
+4. **Upstream proxy availability (external)**. The school Mihomo on 7890 reaches Docker Hub after
+   selecting a working upstream node (the user's "美国高速05" CTCU node); 7897 is not listening.
+   No host proxy configuration or firewall rule was changed by Dockless.
