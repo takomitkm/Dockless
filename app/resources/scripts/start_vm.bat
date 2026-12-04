@@ -75,13 +75,15 @@ if "%ACCEL%"=="" set "ACCEL=tcg"
 if defined DOCKLESS_ACCEL set "ACCEL=%DOCKLESS_ACCEL%"
 if defined DOCKLESS_QMP_PORT (set "QMP_PORT=%DOCKLESS_QMP_PORT%") else (set "QMP_PORT=4445")
 
-REM Optional host HTTP/SOCKS proxy exposed to the guest via QEMU guestfwd.
+REM Optional host HTTP/SOCKS proxy exposed to the guest., so the guest reaches the host proxy directly at
+REM http://10.0.2.2:<PROXY_PORT>. No guestfwd entry is needed (and
+REM guestfwd on 10.0.2.2 would collide with slirp's own gateway).
 if defined DOCKLESS_PROXY_ENABLED (set "PROXY_ENABLED=%DOCKLESS_PROXY_ENABLED%") else (set "PROXY_ENABLED=0")
 if defined DOCKLESS_PROXY_SCHEME (set "PROXY_SCHEME=%DOCKLESS_PROXY_SCHEME%") else (set "PROXY_SCHEME=http")
 if defined DOCKLESS_PROXY_HOST (set "PROXY_HOST=%DOCKLESS_PROXY_HOST%") else (set "PROXY_HOST=127.0.0.1")
 if defined DOCKLESS_PROXY_PORT (set "PROXY_PORT=%DOCKLESS_PROXY_PORT%") else (set "PROXY_PORT=7890")
-if defined DOCKLESS_GUEST_PROXY_PORT (set "GUEST_PROXY_PORT=%DOCKLESS_GUEST_PROXY_PORT%") else (set "GUEST_PROXY_PORT=17897")
-if defined DOCKLESS_GUEST_PROXY_ADDR (set "GUEST_PROXY_ADDR=%DOCKLESS_GUEST_PROXY_ADDR%") else (set "GUEST_PROXY_ADDR=10.0.2.100")
+REM 10.0.2.2 is fixed by QEMU user networking (gateway -> host loopback).
+if defined DOCKLESS_GUEST_PROXY_ADDR (set "GUEST_PROXY_ADDR=%DOCKLESS_GUEST_PROXY_ADDR%") else (set "GUEST_PROXY_ADDR=10.0.2.2")
 
 if /I "%CPU%"=="max" set "CPU=%NUMBER_OF_PROCESSORS%"
 
@@ -189,7 +191,6 @@ set "DOCKLESS_PROXY_SCHEME=%PROXY_SCHEME%"
 set "DOCKLESS_PROXY_HOST=%PROXY_HOST%"
 set "DOCKLESS_PROXY_PORT=%PROXY_PORT%"
 set "DOCKLESS_GUEST_PROXY_ADDR=%GUEST_PROXY_ADDR%"
-set "DOCKLESS_GUEST_PROXY_PORT=%GUEST_PROXY_PORT%"
 
 REM ============================================================
 REM Log rotation
@@ -209,7 +210,6 @@ if /I "%ACCEL%"=="tcg" (
 )
 
 set "NETDEV=user,id=net0,hostfwd=tcp:127.0.0.1:2375-:2375,hostfwd=tcp:127.0.0.1:2222-:22"
-if /I "%PROXY_ENABLED%"=="1" set "NETDEV=%NETDEV%,guestfwd=tcp:%GUEST_PROXY_ADDR%:%GUEST_PROXY_PORT%-tcp:%PROXY_HOST%:%PROXY_PORT%"
 
 REM Push the proxy environment into the guest's podman-api service.
 REM Runs in the background; it waits for the forwarded SSH port itself.

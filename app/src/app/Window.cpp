@@ -1281,7 +1281,6 @@ void Window::StartDockerVM() {
         SetEnvironmentVariableW(L"DOCKLESS_PROXY_HOST", m_config.proxyHost.c_str());
         SetEnvironmentVariableW(L"DOCKLESS_PROXY_PORT", std::to_wstring(m_config.proxyPort).c_str());
         SetEnvironmentVariableW(L"DOCKLESS_GUEST_PROXY_ADDR", m_config.guestProxyAddress.c_str());
-        SetEnvironmentVariableW(L"DOCKLESS_GUEST_PROXY_PORT", std::to_wstring(m_config.guestProxyPort).c_str());
 
         STARTUPINFOW si = { sizeof(si) };
         si.cb = sizeof(si);
