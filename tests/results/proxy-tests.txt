@@ -1,0 +1,23 @@
+===== Host proxy precheck =====
+[PASS] port 7890 listens only on 127.0.0.1
+[INFO] port 7897 not listening
+--- host 7890 ---
+HTTP/1.1 200 Connection established
+
+curl: (28) Connection timed out after 25006 milliseconds
+--- host 7897 ---
+curl: (7) Failed to connect to registry-1.docker.io:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server
+[BLOCKED] host proxy did not reach Docker Registry V2; upstream proxy is not forwarding
+===== Guest guestfwd proxy =====
+
+[FAIL] guestfwd CONNECT
+[BLOCKED] guest proxy did not reach Registry V2 (upstream proxy timeout)
+===== Podman API service process environment =====
+===== Podman API proxy env =====
+[PASS] podman-api conf.d carries HTTP_PROXY
+[PASS] podman-api conf.d carries HTTPS_PROXY
+[PASS] podman-api NO_PROXY set
+===== Docker Hub pull via Podman API =====
+
+[BLOCKED] podman pull Docker Hub blocked by upstream proxy
+Docker Hub proxy failures: 1
