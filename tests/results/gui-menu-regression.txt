@@ -26,4 +26,4 @@ the reused qcow2 boot stuck (test-harness artifact); D-H G verified the same
 restart path with API recovery 0 failures.
 
 
-Automated count: 14 PASS / 0 FAIL (computed from the [PASS]/[FAIL] lines above).
+Automated count: 14 PASS / 0 FAIL (14 [PASS] assertions; the summary line contains the word PASS twice and is not a 15th test).
