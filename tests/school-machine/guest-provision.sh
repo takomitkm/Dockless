@@ -101,7 +101,10 @@ command_args="system service --time=0 tcp:0.0.0.0:2375"
 command_user="root"
 command_background="yes"
 pidfile="/run/podman-api.pid"
-# OpenRC sources /etc/conf.d/podman-api automatically; keep it optional.
+
+# OpenRC's conf.d file is a shell snippet, but this init script is itself
+# sourced/parsed by runsv and the exports must be applied explicitly before
+# launching the daemon so the API process inherits them.
 if [ -f /etc/conf.d/podman-api ]; then
     . /etc/conf.d/podman-api
 fi
