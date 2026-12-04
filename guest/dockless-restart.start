@@ -1,0 +1,10 @@
+#!/bin/sh
+# Re-start containers that carry a restart=always policy. Podman's
+# podman-restart.service is systemd-only; Alpine uses OpenRC, so do it here.
+sleep 3
+for c in $(podman ps -aq); do
+    policy=$(podman inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$c" 2>/dev/null)
+    if [ "$policy" = "always" ]; then
+        podman start "$c" >/dev/null 2>&1 || true
+    fi
+done
