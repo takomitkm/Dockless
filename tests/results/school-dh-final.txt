@@ -1,0 +1,62 @@
+[PASS] Podman API ready
+===== D. Guest network (SSH) =====
+dockless
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    inet 10.0.2.15/24 scope global eth0
+       valid_lft forever preferred_lft forever
+nameserver 10.0.2.3
+
+[PASS] SSH roundtrip works
+[PASS] guest has DHCP 10.0.2.15
+[PASS] guest has DNS
+[PASS] guest outbound HTTPS works
+<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content="width=device-width,initial-scale=1"><title>Example Domain</title><style>html{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}</style></head><body><p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p><script src=/s.js></script></body></html>
+
+===== E. Podman containers =====
+amd64 5.8.11 overlay
+
+[PASS] podman arch
+[PASS] podman storage driver overlay
+Linux a4836b8c3c0d 6.18.66-0-virt #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-01 03:21:34 x86_64 GNU/Linux
+
+[PASS] podman run --rm busybox works
+===== F. Port publish + curl =====
+[PASS] build nginx image layer
+[PASS] local nginx image ready
+[PASS] local nginx image contains /usr/sbin/nginx
+961769676411f082461f9ef46626dd7a2d1e2b2a38e6a44364bcbecf51e66dd4
+
+[PASS] podman pull quay.io/libpod/alpine:latest
+9306c916fec0516ccd2fe360d2cf8a56cb88e0fdb4d83692db66a8fb9f2d0ce8
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+
+[PASS] podman run -d -p 18080:80 alpine-httpd
+curl 18080 exit 0: <html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not F
+[PASS] Windows 127.0.0.1:18080 reaches container
+{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"18080"}]}
+
+[PASS] podman reports 18080 published
+===== F2. Dynamic hostfwd =====
+
+[PASS] QMP hostfwd_add 18081 succeeds
+137232ea26093c96d6638112406b39e7d0e887a0c6eb2dbb059c4600ab9b1ce5
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+
+[PASS] dynamic hostfwd container reachable at 18081
+[PASS] QMP hostfwd_remove succeeds
+[PASS] port 18081 stops forwarding after remove
+[PASS] UDP hostfwd add/remove accepted
+===== G. VM restart =====
+[PASS] guest powered off via SSH
+[PASS] Podman API back after VM restart
+dockless-net-test Up Less than a second
+
+[PASS] restart=always container came back
+[PASS] 18080 serves again after VM restart
+
+D-H Failures: 0

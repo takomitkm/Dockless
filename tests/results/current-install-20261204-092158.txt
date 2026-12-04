@@ -1,0 +1,92 @@
+**********************
+PowerShell transcript start
+Start time: 20261204092158
+Username: TKMNOPC\takomi
+RunAs User: TKMNOPC\takomi
+Configuration Name: 
+Machine: TKMNOPC (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Users\takomi\AppData\Local\Microsoft\WindowsApps\pwsh.exe -NoProfile -File tests/current-machine-install-test.ps1
+Process ID: 37808
+PSVersion: 7.7.0
+PSEdition: Core
+GitCommitId: 7.7.0
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+[PASS] test process is non-elevated
+Running: S:\apps\llm\agentwork\Dockless\dist\Dockless_Setup.exe /VERYSILENT /DIR=C:\Users\takomi\AppData\Local\Programs\Dockless
+PS>TerminatingError(Start-Process): "This command cannot be run due to the error: An error occurred trying to start process 'S:\apps\llm\agentwork\Dockless\dist\Dockless_Setup.exe' with working directory 'S:\apps\llm\agentwork\Dockless'. The operation was canceled by the user."
+Start-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:41
+Line |
+  41 |  $p = Start-Process -FilePath $Installer -ArgumentList @(
+     |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | This command cannot be run due to the error: An error occurred trying to start process 'S:\apps\llm\agentwork\Dockless\dist\Dockless_Setup.exe' with working directory 'S:\apps\llm\agentwork\Dockless'. The operation was canceled by the user.
+Start-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:41
+Line |
+  41 |  $p = Start-Process -FilePath $Installer -ArgumentList @(
+     |       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | This command cannot be run due to the error: An error occurred trying to start process
+     | 'S:\apps\llm\agentwork\Dockless\dist\Dockless_Setup.exe' with working directory
+     | 'S:\apps\llm\agentwork\Dockless'. The operation was canceled by the user.
+
+[FAIL] installer exit code 0 (got )
+[FAIL] Dockless.exe installed
+[FAIL] QEMU installed
+[FAIL] guest image installed
+[FAIL] start_vm.bat installed
+[PASS] no TAP driver directory installed
+[PASS] HKLM PATH unchanged
+[PASS] hosts file unchanged
+[PASS] TAP adapter count unchanged
+[PASS] no HKLM DOCKER_HOST
+[PASS] no RUNASADMIN AppCompat entry
+Start-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:64
+Line |
+  64 |  $gui = Start-Process -FilePath (Join-Path $installDir 'Dockless.exe') …
+     |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | This command cannot be run because either the parameter "WorkingDirectory" has a value that is not valid or cannot be used with this command. Give a valid input and Run your command again.
+Start-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:64
+Line |
+  64 |  $gui = Start-Process -FilePath (Join-Path $installDir 'Dockless.exe') …
+     |         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | This command cannot be run because either the parameter "WorkingDirectory" has a value that is not valid or
+     | cannot be used with this command. Give a valid input and Run your command again.
+
+[PASS] Dockless GUI process starts
+InvalidOperation: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:69
+Line |
+  69 |      $gui.Refresh()
+     |      ~~~~~~~~~~~~~~
+     | You cannot call a method on a null-valued expression.
+InvalidOperation: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:69
+Line |
+  69 |      $gui.Refresh()
+     |      ~~~~~~~~~~~~~~
+     | You cannot call a method on a null-valued expression.
+
+GUI window title:
+[FAIL] GUI window title is Dockless
+PS>TerminatingError(Stop-Process): "Cannot bind argument to parameter 'Id' because it is null."
+Stop-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:72
+Line |
+  72 |      Stop-Process -Id $gui.Id -Force
+     |                       ~~~~~~~
+     | Cannot bind argument to parameter 'Id' because it is null.
+Stop-Process: S:\apps\llm\agentwork\Dockless\tests\current-machine-install-test.ps1:72
+Line |
+  72 |      Stop-Process -Id $gui.Id -Force
+     |                       ~~~~~~~
+     | Cannot bind argument to parameter 'Id' because it is null.
+
+[FAIL] uninstaller present
+
+Failures: 7
+Log: S:\apps\llm\agentwork\Dockless\tests\results\current-install-20261204-092158.txt
+**********************
+PowerShell transcript end
+End time: 20261204092224
+**********************

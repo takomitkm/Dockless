@@ -1,0 +1,8 @@
+[PASS] portable.mode present
+[PASS] Dockless.exe present
+[PASS] QEMU present
+[PASS] guest image present
+[PASS] portable GUI process starts
+[PASS] portable GUI window title
+[PASS] portable data root created next to exe
+Portable failures: 0

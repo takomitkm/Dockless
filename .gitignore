@@ -16,5 +16,4 @@ guest/alpine.qcow2
 dist/
 build-out/
 tests/results/runtime-*
-tests/results/*.txt
 kernel/modules-*

@@ -1,0 +1,11 @@
+[PASS] Dockless.exe exists
+[PASS] GUI process running
+window title: Dockless
+[PASS] GUI window title
+[PASS] portforward.json written by GUI
+[PASS] container gui-pf started
+[PASS] PortForwarder added 18082
+[PASS] 18082 reachable via GUI reconciliation
+[PASS] PortForwarder removed 18082
+[PASS] 18082 no longer reachable
+GUI test failures: 0

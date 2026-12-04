@@ -1,0 +1,19 @@
+== Docker API compatibility ==
+[PASS] GET /version
+[PASS] GET /info
+[PASS] GET /containers/json
+[PASS] GET /images/json
+[PASS] POST /containers/create
+[PASS] POST /containers/{id}/start
+[PASS] container appears in list
+[PASS] GET /containers/{id}/logs
+[PASS] POST /containers/{id}/restart
+[PASS] POST /containers/{id}/stop
+[PASS] DELETE /containers/{id}
+[PASS] POST /volumes/create
+[PASS] GET /volumes
+[PASS] DELETE /volumes/{name}
+[PASS] POST /networks/create
+[PASS] GET /networks
+[PASS] DELETE /networks/{id}
+API failures: 0

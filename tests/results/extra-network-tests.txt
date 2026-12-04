@@ -1,0 +1,48 @@
+===== cgroups =====
+cgroup2 on /sys/fs/cgroup type cgroup2 (rw,nosuid,nodev,noexec,relatime,nsdelegate)
+CGROUP_V2
+
+[PASS] cgroups v2 detected
+[PASS] cgroup filesystem mounted
+===== container DNS =====
+Server:		10.0.2.3
+Address:	10.0.2.3:53
+
+Non-authoritative answer:
+Name:	example.com
+Address: 2606:4700:10::6814:179a
+Name:	example.com
+Address: 2606:4700:10::ac42:93f3
+
+*** Can't find example.com: No answer
+
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+
+[PASS] container nslookup example.com
+===== container HTTPS =====
+<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content="width=device-width,initial-scale=1"><title>Example Domain</title><style>html{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}</style></head><body><p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p><script src=/s.js></script></body></html>
+
+wget: note: TLS certificate validation not implemented
+ to the list of known hosts.
+
+[PASS] container wget https://example.com
+===== port conflict: Podman =====
+7539081972dbf8a82fc4b20a278c129ba2cb6f3f8e8f6a6b1cd6110cd3927735
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+
+dockless-net-test Up 17 minutes
+pc1 Up 3 seconds
+
+[PASS] first container binds 18084 and is Up
+
+Error: cannot listen on the TCP port: listen tcp4 :18084: bind: address already in use
+
+[PASS] second container on 18084 rejected
+===== port conflict: QEMU hostfwd =====
+Could not set up host forwarding rule 'tcp:127.0.0.1:18085-:18085'  
+[PASS] QEMU hostfwd add on occupied host port rejected
+Could not set up host forwarding rule 'tcp:127.0.0.1:18086-:18086'  
+[PASS] duplicate hostfwd rule rejected
+extra failures: 0

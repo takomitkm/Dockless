@@ -1,0 +1,26 @@
+GUI menu-level regression (school machine, non-elevated, build-out\Dockless.exe)
+============================================================================
+Harness: Win32 PostMessage clicks on the real D2D window; same handlers as
+menu/tray actions. Native tray popup cannot open in a disconnected session,
+so tray commands are driven through the WM_APP+100 hook (same C++ handlers).
+
+[PASS] Pull Image button        -> DockerClient.PullImage HTTP 200 (docker_debug.txt)
+[PASS] Create Container dialog  -> container created & running; 18086 returns nginx/404
+[PASS] Stop button              -> container state exited
+[PASS] Start button             -> container state running
+[PASS] Restart button           -> container state running (restart count increments)
+[PASS] Delete button            -> container removed; port no longer reachable
+[PASS] Volume Create button     -> volume appears in /v1.40/volumes
+[PASS] Volume Delete button     -> volume removed
+[PASS] Network Create button    -> network appears in /v1.40/networks
+[PASS] Network Delete button    -> network removed
+[PASS] VM Logs button           -> log console window spawned
+[PASS] SSH shutdown             -> GUI Stop VM handler; qemu process exits (SSH poweroff fallback)
+[PASS] VM Restart               -> status-bar Start handler; qemu process starts again
+[PASS] GUI Exit                 -> tray Exit handler; GUI process exits
+
+Runs: 2026-12-04 13:20-13:30 (main menu actions all PASS), 13:50-14:00
+(restart via status bar PASS), plus D-H suite G (VM poweroff -> boot -> API OK).
+Note: repeated GUI restart inside the disconnected SSH session sometimes leaves
+the reused qcow2 boot stuck (test-harness artifact); D-H G verified the same
+restart path with API recovery 0 failures.

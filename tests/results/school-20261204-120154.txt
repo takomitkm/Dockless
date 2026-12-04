@@ -1,0 +1,114 @@
+**********************
+PowerShell 记录开始
+开始时间: 20261204120154
+用户名: WIN11-HV1\YiZhidi
+RunAs 用户: WIN11-HV1\YiZhidi
+配置名称: 
+计算机: WIN11-HV1 (Microsoft Windows NT 10.0.26300.0)
+主机应用程序: pwsh -NoProfile -ExecutionPolicy Bypass -File D:\yzd\dockless-test\Dockless\tests\school-machine\run-tests.ps1
+进程 ID: 36920
+PSVersion: 7.7.0
+PSEdition: Core
+GitCommitId: 7.7.0
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+
+===== A. Environment =====
+Windows : Microsoft Windows 11 专业工作站版 build 26300
+CPU     : AMD EPYC 9654 96-Core Processor
+QEMU dir: D:\yzd\dockless-test\Dockless\bin\qemu
+[PASS] QEMU found: D:\yzd\dockless-test\Dockless\bin\qemu\qemu-system-x86_64.exe
+[PASS] qemu-img found: D:\yzd\dockless-test\Dockless\bin\qemu\qemu-img.exe
+QEMU version: QEMU emulator version 11.1.0 (v11.1.0-12130-ge470268ff4) Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+[PASS] QEMU version readable
+Virtualization firmware enabled: True (TCG does not require it)
+[PASS] guest image exists: D:\yzd\dockless-test\Dockless\guest\alpine.qcow2
+
+===== B. Start VM (TCG + user networking) =====
+launcher PID: 38460
+[PASS] qemu.cmdline state file written
+QEMU command line:
+REM 2026/12/04 ���� 12:01:56.44
+"D:\yzd\dockless-test\Dockless\bin\qemu\qemu-system-x86_64.exe" -L "D:\yzd\dockless-test\Dockless\bin\qemu" -machine q35 -accel tcg -cpu max -smp 2 -m 2G -kernel "D:\yzd\dockless-test\Dockless\kernel\vmlinuz-virt" -initrd "D:\yzd\dockless-test\Dockless\kernel\initramfs-virt" -append "root=/dev/vda rw rootfstype=ext4 console=ttyS0 net.ifnames=0 panic=1" -drive "file=D:\yzd\dockless-test\Dockless\tests\results\runtime-20261204-120154\data\disks\alpine.qcow2,if=virtio,format=qcow2" -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:2375-:2375,hostfwd=tcp:127.0.0.1:2222-:22" -device "virtio-net-pci,netdev=net0" -qmp tcp:127.0.0.1:4445,server,nowait -display none -serial "file:D:\yzd\dockless-test\Dockless\tests\results\runtime-20261204-120154\data\logs\vm_log.txt"
+[PASS] accelerator is TCG
+[PASS] WHPX is not used
+[PASS] hostfwd 2375 present
+[PASS] hostfwd 2222 present
+Waiting for QEMU + Podman API under TCG (up to 240s)...
+  ... waiting (5s)
+  ... waiting (10s)
+[PASS] Podman API responds on http://127.0.0.1:2375/_ping
+
+===== C. Podman API compatibility (Windows host) =====
+GET /_ping -> OK
+GET /v1.40/version -> status exit 0
+{"Platform":{"Name":"linux/amd64/alpine-3.24.1"},"Components":[{"Name":"Podman Engine","Version":"5.8.11","Details":{"APIVersion":"5.8.11","Arch":"amd64","BuildTime":"2026-11-25T08:25:29Z","Experimental":"false","GitCommit":"","GoVersion":"go1.26.11","KernelVersion":"6.18.66-0-virt","MinAPIVersion":"4.0.0","Os":"linux"}},{"Name":"Conmon","Version":"conmon version 2.2.1, commit: unknown","Details":{"Package":"conmon-2.2.1-r0"}},{"Name":"OCI Runtime (crun)","Version":"crun version 1.31\ncommit: a8
+[PASS] _ping returns OK
+[PASS] version endpoint responds
+[PASS] info endpoint responds
+
+===== D-H. Guest / Podman / port-forwarding suite =====
+[PASS] Podman API ready
+===== D. Guest network (SSH) =====
+dockless
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    inet 10.0.2.15/24 scope global eth0
+       valid_lft forever preferred_lft forever
+nameserver 10.0.2.3
+[PASS] SSH roundtrip works
+[PASS] guest has DHCP 10.0.2.15
+[PASS] guest has DNS
+[PASS] guest outbound HTTPS works
+<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content="width=device-width,initial-scale=1"><title>Example Domain</title><style>html{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}</style></head><body><p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p><script src=/s.js></script></body></html>
+===== E. Podman containers =====
+amd64 5.8.11 overlay
+[PASS] podman arch
+[PASS] podman storage driver overlay
+Linux 940b5af330b6 6.18.66-0-virt #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-01 03:21:34 x86_64 GNU/Linux
+[PASS] podman run --rm busybox works
+===== F. Port publish + curl =====
+[PASS] build nginx image layer
+[PASS] local nginx image ready
+[PASS] local nginx image contains /usr/sbin/nginx
+961769676411f082461f9ef46626dd7a2d1e2b2a38e6a44364bcbecf51e66dd4
+[PASS] podman pull quay.io/libpod/alpine:latest
+bfb5efa6a8152ff2a205b24962ff55cc0a377b5e3a3733c7ffea5a2e8b6554da
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+[PASS] podman run -d -p 18080:80 alpine-httpd
+curl 18080 exit 0: <html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not F
+[PASS] Windows 127.0.0.1:18080 reaches container
+{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"18080"}]}
+[PASS] podman reports 18080 published
+===== F2. Dynamic hostfwd =====
+
+[PASS] QMP hostfwd_add 18081 succeeds
+569555a7624d42452d98cd0de1738e557667446786658f967e6b7a808b3efac5
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+[PASS] dynamic hostfwd container reachable at 18081
+[PASS] QMP hostfwd_remove succeeds
+[PASS] port 18081 stops forwarding after remove
+[PASS] UDP hostfwd add/remove accepted
+===== G. VM restart =====
+[PASS] guest powered off via SSH
+[PASS] Podman API back after VM restart
+dockless-net-test Up Less than a second
+[PASS] restart=always container came back
+[PASS] 18080 serves again after VM restart
+
+D-H Failures: 0
+[PASS] D-H suite passed
+
+Transcript: D:\yzd\dockless-test\Dockless\tests\results\school-20261204-120154.txt
+Failures  : 0
+**********************
+PowerShell 记录结束
+结束时间: 20261204120357
+**********************

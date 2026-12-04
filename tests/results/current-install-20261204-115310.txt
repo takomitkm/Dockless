@@ -1,0 +1,46 @@
+**********************
+PowerShell 记录开始
+开始时间: 20261204115310
+用户名: WIN11-HV1\YiZhidi
+RunAs 用户: WIN11-HV1\YiZhidi
+配置名称: 
+计算机: WIN11-HV1 (Microsoft Windows NT 10.0.26300.0)
+主机应用程序: pwsh -NoProfile -ExecutionPolicy Bypass -File D:\yzd\dockless-test\Dockless\tests\current-machine-install-test.ps1 -Installer D:\yzd\dockless-test\Dockless_Setup.exe -RepoRoot D:\yzd\dockless-test\Dockless
+进程 ID: 21908
+PSVersion: 7.7.0
+PSEdition: Core
+GitCommitId: 7.7.0
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+[PASS] test process is non-elevated
+[INFO] previous install exists, removing first
+Running: D:\yzd\dockless-test\Dockless_Setup.exe /VERYSILENT /DIR=C:\Users\YiZhidi\AppData\Local\Programs\Dockless
+[PASS] installer exit code 0 (got 0)
+[PASS] Dockless.exe installed
+[PASS] QEMU installed
+[PASS] guest image installed
+[PASS] start_vm.bat installed
+[PASS] no TAP driver directory installed
+[PASS] HKLM PATH unchanged
+[PASS] hosts file unchanged
+[PASS] TAP adapter count unchanged
+[PASS] no HKLM DOCKER_HOST
+[PASS] no RUNASADMIN AppCompat entry
+[PASS] Dockless GUI process starts
+GUI window title: Dockless
+[PASS] GUI window title is Dockless
+[PASS] uninstaller present
+[PASS] uninstaller exit code 0 (got 0)
+[PASS] Dockless.exe removed after uninstall
+
+Failures: 0
+Log: D:\yzd\dockless-test\Dockless\tests\results\current-install-20261204-115310.txt
+**********************
+PowerShell 记录结束
+结束时间: 20261204115328
+**********************
