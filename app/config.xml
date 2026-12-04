@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Configuration>
 	<Docker>
-		<Endpoint>http://192.168.100.2:2375</Endpoint>
+		<!-- QEMU user-mode networking: the Podman Docker-compatible API is
+		     forwarded from Windows 127.0.0.1:2375 to the Alpine guest. -->
+		<Endpoint>http://127.0.0.1:2375</Endpoint>
 	</Docker>
 	<Vm>
 		<Ram>2G</Ram>
-		<Cpu>1</Cpu>
-		<Vmdksize>50G</Vmdksize>
+		<Cpu>2</Cpu>
+		<Vmdksize>16G</Vmdksize>
+		<!-- TCG is the default: no VT-x/AMD-V/WHPX/Hyper-V requirement. -->
+		<Accel>tcg</Accel>
+		<QmpPort>4445</QmpPort>
 	</Vm>
 </Configuration>
