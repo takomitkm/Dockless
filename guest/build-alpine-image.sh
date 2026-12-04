@@ -79,9 +79,6 @@ echo "== [4/6] Copy Dockless guest configuration =="
 mkdir -p "$ROOTFS/etc/dockless"
 cp "$(dirname "$0")/../tests/school-machine/guest-provision.sh" "$ROOTFS/etc/dockless/guest-provision.sh"
 chmod +x "$ROOTFS/etc/dockless/guest-provision.sh"
-if [ -f "$(dirname "$0")/authorized_keys" ]; then
-    cp "$(dirname "$0")/authorized_keys" "$ROOTFS/etc/dockless/authorized_keys"
-fi
 chroot "$ROOTFS" /bin/sh /etc/dockless/guest-provision.sh
 
 echo "== [5/6] Create ext4 root filesystem =="

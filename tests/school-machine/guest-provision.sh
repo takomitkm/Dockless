@@ -44,10 +44,6 @@ fi
 # ---------- SSH ----------
 mkdir -p /root/.ssh /etc/ssh
 chmod 700 /root/.ssh
-if [ -f /etc/dockless/authorized_keys ]; then
-    cp /etc/dockless/authorized_keys /root/.ssh/authorized_keys
-    chmod 600 /root/.ssh/authorized_keys
-fi
 cat > /etc/ssh/sshd_config << 'SSHD'
 Port 22
 PermitRootLogin prohibit-password
@@ -59,6 +55,20 @@ X11Forwarding no
 AllowTcpForwarding yes
 Subsystem sftp /usr/lib/ssh/sftp-server
 SSHD
+
+# ---------- SSH host key injection from QEMU fw_cfg ----------
+cat > /etc/local.d/dockless-sshkey.start << 'LOCAL'
+#!/bin/sh
+# QEMU passes the per-install public key via fw_cfg. Copy it into root's
+# authorized_keys on every boot; the private key never enters the image.
+FW=/sys/firmware/qemu_fw_cfg/by_name/opt/dockless/authorized_keys/raw
+if [ -r "$FW" ]; then
+    mkdir -p /root/.ssh
+    cat "$FW" > /root/.ssh/authorized_keys
+    chmod 600 /root/.ssh/authorized_keys
+fi
+LOCAL
+chmod +x /etc/local.d/dockless-sshkey.start
 
 # ---------- Podman storage (rootful, overlay) ----------
 mkdir -p /etc/containers /var/lib/containers/storage /run/containers/storage
@@ -73,6 +83,13 @@ STORAGE
 # fuse-overlayfs: QEMU guests do not have /dev/fuse, and containers/storage
 # would otherwise prefer the fuse helper and fail every container mount.
 
+# Do not leak the guest-only proxy address into user containers.
+mkdir -p /etc/containers
+cat > /etc/containers/containers.conf << 'CONTAINERS'
+[containers]
+http_proxy = false
+CONTAINERS
+
 # ---------- Podman API service ----------
 cat > /etc/init.d/podman-api << 'SERVICE'
 #!/sbin/openrc-run
@@ -84,6 +101,10 @@ command_args="system service --time=0 tcp:0.0.0.0:2375"
 command_user="root"
 command_background="yes"
 pidfile="/run/podman-api.pid"
+# OpenRC sources /etc/conf.d/podman-api automatically; keep it optional.
+if [ -f /etc/conf.d/podman-api ]; then
+    . /etc/conf.d/podman-api
+fi
 
 depend() {
     need net
@@ -101,10 +122,10 @@ rc-update add cgroups boot 2>/dev/null || true
 rc-update add local default 2>/dev/null || true
 
 # ---------- root account ----------
-# Key-only login. Do NOT use passwd -l: OpenSSH treats "!"/"*" as a locked
-# account and rejects public-key auth too. Set a local-only password instead;
-# PasswordAuthentication stays disabled, so keys are the only way in.
-echo 'root:DocklessVM!2026' | chpasswd
+# Key-only login. Remove any password (including vendor defaults) instead of
+# setting a reusable one. PasswordAuthentication stays disabled; only the
+# per-install public key delivered via fw_cfg can log in.
+passwd -d root >/dev/null 2>&1 || true
 
 # ---------- first-boot Podman readiness ----------
 cat > /etc/local.d/dockless-restart.start << 'LOCAL'
