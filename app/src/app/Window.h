@@ -15,6 +15,8 @@
 #include "../ui/NetworksView.h"
 #include "../rendering/Renderer.h"
 #include "../docker/DockerClient.h"
+#include "../qemu/PortForwarder.h"
+#include "../qemu/QmpClient.h"
 #include "Config.h"
 
 #include <d3d11.h>
@@ -60,7 +62,9 @@ private:
     VolumesView m_volumesView;
     NetworksView m_networksView;
     DockerClient m_dockerClient;
+    PortForwarder m_portForwarder;
     AppConfig m_config;
+    int m_reconcileTick = 0;
     bool m_isCheckingStatus = true;
     
     std::vector<DockerContainer> m_cachedContainers;
@@ -128,6 +132,7 @@ private:
     void ExecuteNetworkAction(const std::string& target, const std::string& action);
     void StartDockerVM();
     void StopDockerVM(bool wait = false);
+    bool PowerdownViaQmp();
     std::wstring GetLatestLogs();
 };
 

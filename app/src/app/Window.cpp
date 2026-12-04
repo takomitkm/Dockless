@@ -11,7 +11,11 @@ static std::wstring WindowUtf8ToWide(const std::string& str);
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
 
-static bool IsQemuProcessRunning() {
+// Check for OUR qemu process, not just any process named qemu-system-x86_64.exe.
+// This matters on test machines that run other QEMU-based VMs.
+static bool IsQemuProcessRunning(const std::wstring& exeDir) {
+    std::wstring expected1 = exeDir + L"\qemu\qemu-system-x86_64.exe";
+    std::wstring expected2 = exeDir + L"\..\bin\qemu\qemu-system-x86_64.exe";
     bool exists = false;
     PROCESSENTRY32W entry;
     entry.dwSize = sizeof(PROCESSENTRY32W);
@@ -20,7 +24,18 @@ static bool IsQemuProcessRunning() {
     if (snapshot != INVALID_HANDLE_VALUE) {
         if (Process32FirstW(snapshot, &entry)) {
             do {
-                if (wcscmp(entry.szExeFile, L"qemu-system-x86_64.exe") == 0) {
+                if (_wcsicmp(entry.szExeFile, L"qemu-system-x86_64.exe") != 0) continue;
+                HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+                if (!hProc) continue;
+                wchar_t imagePath[MAX_PATH] = { 0 };
+                DWORD size = MAX_PATH;
+                bool matched = false;
+                if (QueryFullProcessImageNameW(hProc, 0, imagePath, &size)) {
+                    matched = (_wcsicmp(imagePath, expected1.c_str()) == 0 ||
+                               _wcsicmp(imagePath, expected2.c_str()) == 0);
+                }
+                CloseHandle(hProc);
+                if (matched) {
                     exists = true;
                     break;
                 }
@@ -33,7 +48,10 @@ static bool IsQemuProcessRunning() {
 
 
 Window::Window(int width, int height, const wchar_t* title, const AppConfig& config) 
-    : m_width(width), m_height(height), m_hwnd(nullptr), m_dockerClient(config.dockerEndpoint, config.dockerPort), m_config(config), m_isCheckingStatus(true) {
+    : m_width(width), m_height(height), m_hwnd(nullptr),
+      m_dockerClient(config.dockerEndpoint, config.dockerPort),
+      m_portForwarder("127.0.0.1", config.qmpPort, config.StatePath()),
+      m_config(config), m_isCheckingStatus(true) {
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = GetModuleHandle(nullptr);
@@ -73,8 +91,13 @@ Window::Window(int width, int height, const wchar_t* title, const AppConfig& con
 
     m_dockerClient.Connect();
     
-    // Auto-start VM if not running
-    if (!IsQemuProcessRunning()) {
+    // Auto-start VM if not running. DOCKLESS_NO_AUTOSTART=1 is used by the
+    // build machine's installer smoke test, where running a Linux guest is
+    // out of scope; the GUI itself still starts and renders normally.
+    wchar_t noAutoStart[8] = { 0 };
+    DWORD noAutoLen = GetEnvironmentVariableW(L"DOCKLESS_NO_AUTOSTART", noAutoStart, 8);
+    bool allowAutoStart = !(noAutoLen > 0 && noAutoStart[0] == L'1');
+    if (allowAutoStart && !IsQemuProcessRunning(m_config.appDir)) {
         m_isStartingVmDialogActive = true;
         SetTimer(m_hwnd, 2, 16, nullptr); // Start 60fps spinner animation
         StartDockerVM();
@@ -582,7 +605,7 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     StopDockerVM();
                     m_isCheckingStatus = true;
                     std::thread([this]() {
-                        Sleep(5000); // Wait for poweroff command to execute
+                for (int i = 0; i < 120 && IsQemuProcessRunning(m_config.appDir); ++i) Sleep(250);
                         StartDockerVM();
                     }).detach();
                 } else if (trackId == 1003) {
@@ -599,6 +622,35 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     DestroyWindow(m_hwnd);
                 }
             }
+        }
+        return 0;
+    }
+
+    // Automation hook used by the school-machine GUI regression. It invokes
+    // exactly the same handlers as the tray menu items (1002 Restart VM,
+    // 1003 Stop VM, 1004 Exit); the native tray popup cannot be opened from
+    // a non-interactive session.
+    case WM_APP + 100: {
+        int cmd = static_cast<int>(wParam);
+        if (cmd == 1002) {
+            StopDockerVM();
+            m_isCheckingStatus = true;
+            std::thread([this]() {
+                for (int i = 0; i < 120 && IsQemuProcessRunning(m_config.appDir); ++i) {
+                    Sleep(250);
+                }
+                StartDockerVM();
+            }).detach();
+        } else if (cmd == 1003) {
+            StopDockerVM();
+            m_isCheckingStatus = true;
+        } else if (cmd == 1004) {
+            if (m_isVmRunning) StopDockerVM(true);
+            NOTIFYICONDATAW nid = { sizeof(nid) };
+            nid.hWnd = m_hwnd;
+            nid.uID = 1;
+            Shell_NotifyIconW(NIM_DELETE, &nid);
+            DestroyWindow(m_hwnd);
         }
         return 0;
     }
@@ -635,7 +687,7 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     auto newImages = m_dockerClient.GetImages();
                     auto newVolumes = m_dockerClient.GetVolumes();
                     auto newNetworks = m_dockerClient.GetNetworks();
-                    bool isVmRunning = IsQemuProcessRunning();
+                    bool isVmRunning = IsQemuProcessRunning(m_config.appDir);
                     bool isDockerConnected = m_dockerClient.Ping();
                     
                     {
@@ -659,6 +711,13 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     m_isDockerConnected = isDockerConnected;
                     m_isCheckingStatus = false;
 
+                    // Every ~3 seconds, keep QEMU hostfwd rules in sync with
+                    // the ports published by running Podman containers.
+                    if (++m_reconcileTick >= 3) {
+                        m_reconcileTick = 0;
+                        m_portForwarder.Reconcile(m_dockerClient.GetPortBindings());
+                    }
+
                     if (isDockerConnected && m_isStartingVmDialogActive) {
                         m_isStartingVmDialogActive = false;
                         KillTimer(m_hwnd, 2);
@@ -667,13 +726,7 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     // Read the last 2 lines of vm_log.txt safely
                     std::wstring lastLog = L"";
                     {
-                        wchar_t exePath[MAX_PATH];
-                        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-                        std::wstring logPath = exePath;
-                        size_t lastSlash = logPath.find_last_of(L"\\/");
-                        if (lastSlash != std::wstring::npos) {
-                            logPath = logPath.substr(0, lastSlash) + L"\\vm_log.txt";
-                        }
+                        std::wstring logPath = m_config.LogPath();
 
                         HANDLE hFile = CreateFileW(logPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
                         if (hFile != INVALID_HANDLE_VALUE) {
@@ -818,7 +871,7 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     auto newImages = m_dockerClient.GetImages();
                     auto newVolumes = m_dockerClient.GetVolumes();
                     auto newNetworks = m_dockerClient.GetNetworks();
-                    bool isVmRunning = IsQemuProcessRunning();
+                    bool isVmRunning = IsQemuProcessRunning(m_config.appDir);
                     bool isDockerConnected = m_dockerClient.Ping();
                     {
                         std::lock_guard<std::mutex> lock(m_containersMutex);
@@ -1215,60 +1268,71 @@ bool Window::ProcessMessages() {
 
 void Window::StartDockerVM() {
     std::thread([this]() {
-        // Get absolute path of current executable
-        wchar_t exePath[MAX_PATH];
-        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-        std::wstring exeDir = exePath;
-        size_t lastSlash = exeDir.find_last_of(L"\\/");
-        if (lastSlash != std::wstring::npos) {
-            exeDir = exeDir.substr(0, lastSlash);
-        }
+        std::wstring exeDir = m_config.appDir;
+        if (exeDir.empty()) return;
 
-        // Run start_vm.bat headless
+        // Make the writable data root explicit for start_vm.bat so the GUI
+        // and the batch script always agree on paths (portable mode included).
+        SetEnvironmentVariableW(L"DOCKLESS_DATA_DIR", m_config.dataRoot.c_str());
+        SetEnvironmentVariableW(L"DOCKLESS_ACCEL", m_config.accel.c_str());
+        SetEnvironmentVariableW(L"DOCKLESS_QMP_PORT", std::to_wstring(m_config.qmpPort).c_str());
+
         STARTUPINFOW si = { sizeof(si) };
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESHOWWINDOW;
         si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi = { 0 };
 
-        // Construct absolute paths (script is directly under scripts/ inside the build output folder)
         std::wstring scriptPath = exeDir + L"\\scripts\\start_vm.bat";
-        std::wstring logPath = exeDir + L"\\vm_log.txt";
+        std::wstring cmd = L"cmd.exe /c \"\"" + scriptPath + L"\" " +
+                           m_config.vmRam + L" " +
+                           m_config.vmCpu + L" " +
+                           m_config.vmDiskSize + L" " +
+                           m_config.accel + L"\"";
 
-        // Command to run start_vm.bat without shell redirection (QEMU writes natively to vm_log.txt)
-        std::wstring cmd = L"cmd.exe /c \"\"" + scriptPath + L"\" " + 
-                           m_config.vmRam + L" " + 
-                           m_config.vmCpu + L" " + 
-                           m_config.vmDiskSize + L"\"";
-
-        if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | ABOVE_NORMAL_PRIORITY_CLASS, nullptr, exeDir.c_str(), &si, &pi)) {
+        if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE,
+                           CREATE_NO_WINDOW | ABOVE_NORMAL_PRIORITY_CLASS,
+                           nullptr, exeDir.c_str(), &si, &pi)) {
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
         }
     }).detach();
 }
 
+bool Window::PowerdownViaQmp() {
+    QmpClient qmp("127.0.0.1", m_config.qmpPort);
+    std::string error;
+    if (!qmp.Connect()) return false;
+    return qmp.SystemPowerdown(error);
+}
+
 void Window::StopDockerVM(bool wait) {
-    auto stopFn = [this]() {
-        wchar_t exePath[MAX_PATH];
-        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-        std::wstring exeDir = exePath;
-        size_t lastSlash = exeDir.find_last_of(L"\\/");
-        if (lastSlash != std::wstring::npos) {
-            exeDir = exeDir.substr(0, lastSlash);
+    auto stopFn = [this, wait]() {
+        // Primary path: ACPI power button through QMP. This does not need
+        // OpenSSH to be installed on the Windows host.
+        if (PowerdownViaQmp()) {
+            if (wait) {
+                for (int i = 0; i < 80; ++i) {  // up to 20 seconds
+                    if (!IsQemuProcessRunning(m_config.appDir)) break;
+                    Sleep(250);
+                }
+            }
+            return;
         }
 
+        // Fallback: SSH over the QEMU forwarded port 127.0.0.1:2222.
         STARTUPINFOW si = { sizeof(si) };
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESHOWWINDOW;
         si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi = { 0 };
 
-        std::wstring scriptPath = exeDir + L"\\scripts\\poweroff_vm.bat";
-        std::wstring cmd = L"cmd.exe /c \"\"" + scriptPath + L"\"\"";
+        std::wstring scriptPath = m_config.appDir + L"\\scripts\\poweroff_vm.bat";
+        std::wstring cmd = L"cmd.exe /c \"\"" + scriptPath + L"\" 127.0.0.1 2222\"";
 
-        if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, exeDir.c_str(), &si, &pi)) {
-            WaitForSingleObject(pi.hProcess, 15000); // Wait up to 15 seconds
+        if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                           nullptr, m_config.appDir.c_str(), &si, &pi)) {
+            WaitForSingleObject(pi.hProcess, 20000);
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
         }
@@ -1283,13 +1347,7 @@ void Window::StopDockerVM(bool wait) {
 
 std::wstring Window::GetLatestLogs() {
     std::wstring lastLog = L"";
-    wchar_t exePath[MAX_PATH];
-    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-    std::wstring logPath = exePath;
-    size_t lastSlash = logPath.find_last_of(L"\\/");
-    if (lastSlash != std::wstring::npos) {
-        logPath = logPath.substr(0, lastSlash) + L"\\vm_log.txt";
-    }
+    std::wstring logPath = m_config.LogPath();
 
     HANDLE hFile = CreateFileW(logPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hFile != INVALID_HANDLE_VALUE) {

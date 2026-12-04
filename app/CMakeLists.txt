@@ -12,6 +12,8 @@ set(SOURCES
     src/system/DwmManager.cpp
     src/docker/DockerClient.cpp
     src/qemu/QemuManager.cpp
+    src/qemu/QmpClient.cpp
+    src/qemu/PortForwarder.cpp
     src/rendering/Renderer.cpp
     src/ui/Sidebar.cpp
     src/ui/ContainersView.cpp
@@ -44,6 +46,21 @@ target_link_libraries(Dockless PRIVATE
 
 # Compiler flags for MSVC
 if(MSVC)
-    target_compile_options(Dockless PRIVATE /W4 /WX- /permissive-)
+    target_compile_options(Dockless PRIVATE /W4 /WX- /permissive- /utf-8)
     target_compile_definitions(Dockless PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 endif()
+
+
+# Post-build: arrange the runtime layout that start_vm.bat expects:
+#   <out>\scripts\start_vm.bat, poweroff_vm.bat, sshkeys_vm
+#   <out>\kernelmlinuz-virt, initramfs-virt
+#   <out>\guestlpine.qcow2
+#   <out>\qemu\qemu-system-x86_64.exe + roms
+add_custom_command(TARGET Dockless POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources" $<TARGET_FILE_DIR:Dockless>
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/scripts" $<TARGET_FILE_DIR:Dockless>/scripts
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../kernel" $<TARGET_FILE_DIR:Dockless>/kernel
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../guest" $<TARGET_FILE_DIR:Dockless>/guest
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../bin/qemu" $<TARGET_FILE_DIR:Dockless>/qemu
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/../config.xml" $<TARGET_FILE_DIR:Dockless>/config.xml
+    VERBATIM)
