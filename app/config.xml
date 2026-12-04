@@ -13,4 +13,13 @@
 		<Accel>tcg</Accel>
 		<QmpPort>4445</QmpPort>
 	</Vm>
+	<Proxy>
+		<!-- Expose a host HTTP/SOCKS proxy to the guest through QEMU
+		     guestfwd. The guest sees http://10.0.2.100:17897, which QEMU
+		     forwards to this Windows-side loopback proxy. -->
+		<Enabled>false</Enabled>
+		<Scheme>http</Scheme>
+		<Host>127.0.0.1</Host>
+		<Port>7890</Port>
+	</Proxy>
 </Configuration>

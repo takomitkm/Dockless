@@ -14,6 +14,16 @@ struct AppConfig {
     std::wstring accel = L"tcg";   // QEMU accelerator; "whpx" only opt-in
     int qmpPort = 4445;            // QMP monitor, bound to 127.0.0.1
 
+    // Host proxy exposed to the guest through QEMU guestfwd.
+    // The guest connects to http://10.0.2.100:17897, QEMU forwards that
+    // TCP connection to 127.0.0.1:<proxyPort> on Windows.
+    bool proxyEnabled = false;
+    std::wstring proxyScheme = L"http";   // http or socks5
+    std::wstring proxyHost = L"127.0.0.1";
+    int proxyPort = 7890;
+    int guestProxyPort = 17897;
+    std::wstring guestProxyAddress = L"10.0.2.100";
+
     // Resolved paths
     std::wstring appDir;    // directory containing Dockless.exe
     std::wstring dataRoot;  // writable root (%LOCALAPPDATA%\Dockless or portable data)

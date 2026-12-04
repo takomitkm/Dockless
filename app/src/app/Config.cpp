@@ -75,8 +75,20 @@ void ParseInto(AppConfig& config, const std::string& content) {
         std::string val = match[1].str();
         config.accel = std::wstring(val.begin(), val.end());
     }
-    if (std::regex_search(content, match, std::regex("<QmpPort>(\\d+)</QmpPort>"))) {
+    if (std::regex_search(content, match, std::regex("<QmpPort>(\d+)</QmpPort>"))) {
         config.qmpPort = std::stoi(match[1].str());
+    }
+    if (std::regex_search(content, match, std::regex("<Proxy>([\s\S]*?)</Proxy>"))) {
+        std::string proxy = match[1].str();
+        std::smatch pm;
+        if (std::regex_search(proxy, pm, std::regex("<Enabled>true</Enabled>"))) config.proxyEnabled = true;
+        if (std::regex_search(proxy, pm, std::regex("<Scheme>([^<]+)</Scheme>"))) {
+            std::string v = pm[1].str(); config.proxyScheme = std::wstring(v.begin(), v.end());
+        }
+        if (std::regex_search(proxy, pm, std::regex("<Host>([^<]+)</Host>"))) {
+            std::string v = pm[1].str(); config.proxyHost = std::wstring(v.begin(), v.end());
+        }
+        if (std::regex_search(proxy, pm, std::regex("<Port>(\d+)</Port>"))) config.proxyPort = std::stoi(pm[1].str());
     }
 }
 

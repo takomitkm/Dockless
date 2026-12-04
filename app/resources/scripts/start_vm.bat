@@ -55,6 +55,7 @@ for %%D in ("%APP%\guest" "%APP%\..\guest" "%APP%\..\..\guest" "%APP%\vm" "%APP%
 )
 if not defined GUEST_DIR set "GUEST_DIR=%APP%\guest"
 
+set "SCRIPTS_DIR=%~dp0"
 set "QEMU=%QEMU_ROOT%\qemu-system-x86_64.exe"
 set "QEMU_IMG=%QEMU_ROOT%\qemu-img.exe"
 
@@ -73,6 +74,14 @@ if "%VMDK_SIZE%"=="" set "VMDK_SIZE=16G"
 if "%ACCEL%"=="" set "ACCEL=tcg"
 if defined DOCKLESS_ACCEL set "ACCEL=%DOCKLESS_ACCEL%"
 if defined DOCKLESS_QMP_PORT (set "QMP_PORT=%DOCKLESS_QMP_PORT%") else (set "QMP_PORT=4445")
+
+REM Optional host HTTP/SOCKS proxy exposed to the guest via QEMU guestfwd.
+if defined DOCKLESS_PROXY_ENABLED (set "PROXY_ENABLED=%DOCKLESS_PROXY_ENABLED%") else (set "PROXY_ENABLED=0")
+if defined DOCKLESS_PROXY_SCHEME (set "PROXY_SCHEME=%DOCKLESS_PROXY_SCHEME%") else (set "PROXY_SCHEME=http")
+if defined DOCKLESS_PROXY_HOST (set "PROXY_HOST=%DOCKLESS_PROXY_HOST%") else (set "PROXY_HOST=127.0.0.1")
+if defined DOCKLESS_PROXY_PORT (set "PROXY_PORT=%DOCKLESS_PROXY_PORT%") else (set "PROXY_PORT=7890")
+if defined DOCKLESS_GUEST_PROXY_PORT (set "GUEST_PROXY_PORT=%DOCKLESS_GUEST_PROXY_PORT%") else (set "GUEST_PROXY_PORT=17897")
+if defined DOCKLESS_GUEST_PROXY_ADDR (set "GUEST_PROXY_ADDR=%DOCKLESS_GUEST_PROXY_ADDR%") else (set "GUEST_PROXY_ADDR=10.0.2.100")
 
 if /I "%CPU%"=="max" set "CPU=%NUMBER_OF_PROCESSORS%"
 
@@ -147,17 +156,40 @@ if not exist "%DISK%" (
 )
 
 REM ============================================================
-REM SSH key (per-user copy; used by poweroff_vm.bat only)
+REM Per-install SSH key (never shipped in the repository/installer).
+REM The public key is injected into the guest through QEMU fw_cfg; the
+REM private key stays in the current user's data directory.
 REM ============================================================
 
 if not exist "%DATA_ROOT%\sshkeys_vm" (
     if exist "%APP%\scripts\sshkeys_vm" (
+        REM migration from the old shared-key layout
         copy /y "%APP%\scripts\sshkeys_vm" "%DATA_ROOT%\sshkeys_vm" >nul
     )
 )
+if not exist "%DATA_ROOT%\sshkeys_vm" (
+    where ssh-keygen >nul 2>&1
+    if not errorlevel 1 call :make_key
+)
+if not exist "%DATA_ROOT%\sshkeys_vm" (
+    echo ERROR: SSH key generation failed.
+    exit /b 1
+)
 REM Windows OpenSSH refuses private keys readable by others. Tighten the
 REM ACL to the current user only; this is a per-user file, no admin needed.
-if exist "%DATA_ROOT%\sshkeys_vm" icacls "%DATA_ROOT%\sshkeys_vm" /inheritance:r /grant:r "%USERNAME%:F" >nul 2>&1
+icacls "%DATA_ROOT%\sshkeys_vm" /inheritance:r /grant:r "%USERNAME%:F" >nul 2>&1
+if not exist "%DATA_ROOT%\sshkeys_vm.pub" (
+if exist "%DATA_ROOT%\sshkeys_vm.pub" icacls "%DATA_ROOT%\sshkeys_vm.pub" /inheritance:r /grant:r "%USERNAME%:F" >nul 2>&1
+    where ssh-keygen >nul 2>&1
+    if not errorlevel 1 call :make_pub
+)
+set "DOCKLESS_DATA_DIR=%DATA_ROOT%"
+set "DOCKLESS_PROXY_ENABLED=%PROXY_ENABLED%"
+set "DOCKLESS_PROXY_SCHEME=%PROXY_SCHEME%"
+set "DOCKLESS_PROXY_HOST=%PROXY_HOST%"
+set "DOCKLESS_PROXY_PORT=%PROXY_PORT%"
+set "DOCKLESS_GUEST_PROXY_ADDR=%GUEST_PROXY_ADDR%"
+set "DOCKLESS_GUEST_PROXY_PORT=%GUEST_PROXY_PORT%"
 
 REM ============================================================
 REM Log rotation
@@ -177,8 +209,16 @@ if /I "%ACCEL%"=="tcg" (
 )
 
 set "NETDEV=user,id=net0,hostfwd=tcp:127.0.0.1:2375-:2375,hostfwd=tcp:127.0.0.1:2222-:22"
+if /I "%PROXY_ENABLED%"=="1" set "NETDEV=%NETDEV%,guestfwd=tcp:%GUEST_PROXY_ADDR%:%GUEST_PROXY_PORT%-tcp:%PROXY_HOST%:%PROXY_PORT%"
+
+REM Push the proxy environment into the guest's podman-api service.
+REM Runs in the background; it waits for the forwarded SSH port itself.
+if /I "%PROXY_ENABLED%"=="1" (
+    start "" /b "%SCRIPTS_DIR%\configure_guest_proxy.bat"
+)
 
 REM ============================================================
+:start_qemu
 REM Start QEMU
 REM ============================================================
 
@@ -194,6 +234,7 @@ echo Runtime    : %DISK%
 echo QMP        : 127.0.0.1:%QMP_PORT%
 echo API        : 127.0.0.1:2375  (QEMU hostfwd)
 echo SSH        : 127.0.0.1:2222  (QEMU hostfwd)
+echo Proxy      : %PROXY_ENABLED% %PROXY_SCHEME%://%PROXY_HOST%:%PROXY_PORT%
 echo Log        : %VM_LOG%
 echo ==========================================
 echo.
@@ -213,6 +254,7 @@ REM Record the exact command line for debugging/tests.
     -m %RAM% ^
     -kernel "%KERNEL_DIR%\vmlinuz-virt" ^
     -initrd "%KERNEL_DIR%\initramfs-virt" ^
+    -fw_cfg "name=opt/dockless/authorized_keys,file=%DATA_ROOT%\sshkeys_vm.pub" ^
     -append "root=/dev/vda rw rootfstype=ext4 console=ttyS0 net.ifnames=0 panic=1" ^
     -drive "file=%DISK%,if=virtio,format=qcow2" ^
     -netdev "%NETDEV%" ^
@@ -228,3 +270,14 @@ echo Dockless VM stopped.
 echo Exit code: %EXIT_CODE%
 
 exit /b %EXIT_CODE%
+
+
+goto :eof
+:make_pub
+ssh-keygen -y -f "%DATA_ROOT%\sshkeys_vm" > "%DATA_ROOT%\sshkeys_vm.pub"
+exit /b 0
+exit /b 0
+
+:make_key
+ssh-keygen -q -t ed25519 -N "" -f "%DATA_ROOT%\sshkeys_vm"
+exit /b %ERRORLEVEL%
