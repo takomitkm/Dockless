@@ -22,7 +22,15 @@ static std::string WideToUtf8(const std::wstring& wstr) {
     return str;
 }
 
-DockerClient::DockerClient(const std::wstring& endpoint, int port) 
+// Podman's Docker-compatibility layer is documented as Docker Engine API v1.40.
+// Pinning the version keeps behavior deterministic.
+static const char* kApiVersion = "/v1.40";
+
+static std::string BuildUrl(const std::string& path) {
+    return std::string(kApiVersion) + path;
+}
+
+DockerClient::DockerClient(const std::wstring& endpoint, int port)
     : m_endpoint(endpoint), m_port(port) {
 }
 
@@ -31,55 +39,46 @@ DockerClient::~DockerClient() {
 
 bool DockerClient::Connect() {
     std::string host = WideToUtf8(m_endpoint);
-    
+
     DebugLog("Connecting to host: " + host + " port: " + std::to_string(m_port));
-    
+
     m_client = std::make_unique<httplib::Client>(host, m_port);
     m_client->set_connection_timeout(5, 0);
     m_client->set_read_timeout(5, 0);
     m_client->set_write_timeout(5, 0);
     m_client->set_follow_location(false);
-    
-    // Test connection immediately
-    auto res = m_client->Get("/_ping");
+
+    auto res = m_client->Get(BuildUrl("/_ping"));
     if (res) {
         DebugLog("Connect test OK - status: " + std::to_string(res->status));
         return true;
-    } else {
-        auto err = res.error();
-        DebugLog("Connect test FAILED - error: " + std::to_string(static_cast<int>(err)));
-        
-        // Retry with URL-style constructor
-        std::string url = "http://" + host + ":" + std::to_string(m_port);
-        DebugLog("Retrying with URL: " + url);
-        m_client = std::make_unique<httplib::Client>(url);
-        m_client->set_connection_timeout(5, 0);
-        m_client->set_read_timeout(5, 0);
-        m_client->set_write_timeout(5, 0);
-        
-        res = m_client->Get("/_ping");
-        if (res) {
-            DebugLog("Retry OK - status: " + std::to_string(res->status));
-            return true;
-        } else {
-            err = res.error();
-            DebugLog("Retry FAILED - error: " + std::to_string(static_cast<int>(err)));
-            return false;
-        }
     }
+
+    DebugLog("Connect test FAILED, retrying with URL-style client");
+    std::string url = "http://" + host + ":" + std::to_string(m_port);
+    m_client = std::make_unique<httplib::Client>(url);
+    m_client->set_connection_timeout(5, 0);
+    m_client->set_read_timeout(5, 0);
+    m_client->set_write_timeout(5, 0);
+
+    res = m_client->Get(BuildUrl("/_ping"));
+    if (res) {
+        DebugLog("Retry OK - status: " + std::to_string(res->status));
+        return true;
+    }
+    DebugLog("Retry FAILED - error: " + std::to_string(static_cast<int>(res.error())));
+    return false;
 }
 
 bool DockerClient::Ping() {
     if (!m_client) return false;
-    
-    auto res = m_client->Get("/_ping");
+
+    auto res = m_client->Get(BuildUrl("/_ping"));
     if (res) {
         DebugLog("Ping status: " + std::to_string(res->status) + " body: " + res->body);
         return res->status == 200;
-    } else {
-        auto err = res.error();
-        DebugLog("Ping failed with httplib error: " + std::to_string(static_cast<int>(err)));
     }
+    DebugLog("Ping failed with httplib error: " + std::to_string(static_cast<int>(res.error())));
     return false;
 }
 
@@ -92,7 +91,7 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
 
     // Build a map of Image ID -> Tag from /images/json
     std::unordered_map<std::string, std::string> imageIdToTag;
-    auto imgRes = m_client->Get("/images/json");
+    auto imgRes = m_client->Get(BuildUrl("/images/json"));
     if (imgRes && imgRes->status == 200) {
         try {
             auto imgJ = json::parse(imgRes->body);
@@ -110,8 +109,8 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
         } catch (...) {}
     }
 
-    auto res = m_client->Get("/containers/json?all=true");
-    
+    auto res = m_client->Get(BuildUrl("/containers/json?all=true"));
+
     if (res) {
         DebugLog("Status code: " + std::to_string(res->status));
         if (res->status == 200) {
@@ -125,24 +124,23 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
                         if (container.id.length() > 12) {
                             container.id = container.id.substr(0, 12);
                         }
-                        
+
                         if (item.contains("Names") && item["Names"].is_array() && !item["Names"].empty()) {
                             container.name = item["Names"][0].get<std::string>();
                             if (!container.name.empty() && container.name[0] == '/') {
                                 container.name = container.name.substr(1);
                             }
                         }
-                        
+
                         std::string imageId = item.value("ImageID", "");
                         std::string imgName = item.value("Image", "");
-                        
-                        // If the image name is a raw SHA or missing a tag (no colon), try to look up RepoTags
+
                         if ((imgName.find("sha256:") == 0 || imgName.find(":") == std::string::npos) && imageIdToTag.count(imageId)) {
                             container.image = imageIdToTag[imageId];
                         } else {
                             container.image = imgName;
                         }
-                        
+
                         container.state = item.value("State", "");
                         container.status = item.value("Status", "");
 
@@ -152,14 +150,12 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
                                 int privatePort = p.value("PrivatePort", 0);
                                 int publicPort = p.value("PublicPort", 0);
                                 std::string type = p.value("Type", "tcp");
-                                
                                 if (publicPort != 0) {
                                     portStrings.push_back(std::to_string(publicPort) + "->" + std::to_string(privatePort) + "/" + type);
                                 } else if (privatePort != 0) {
                                     portStrings.push_back(std::to_string(privatePort) + "/" + type);
                                 }
                             }
-                            
                             std::string portsCombined;
                             for (size_t i = 0; i < portStrings.size(); ++i) {
                                 if (i > 0) portsCombined += ", ";
@@ -169,7 +165,7 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
                         } else {
                             container.ports = "-";
                         }
-                        
+
                         containers.push_back(container);
                     }
                 } else {
@@ -182,35 +178,68 @@ std::vector<DockerContainer> DockerClient::GetContainers() {
             DebugLog("HTTP error: " + std::to_string(res->status));
         }
     } else {
-        auto err = res.error();
-        DebugLog("HTTP request failed. httplib error code: " + std::to_string(static_cast<int>(err)));
+        DebugLog("HTTP request failed. httplib error code: " + std::to_string(static_cast<int>(res.error())));
     }
 
     return containers;
 }
 
+// Collect published ports from every container. Used by the QEMU
+// port-forward reconciler: guest host ports reported here need a
+// matching Windows 127.0.0.1 hostfwd rule.
+std::vector<DockerPortBinding> DockerClient::GetPortBindings() {
+    std::vector<DockerPortBinding> bindings;
+    if (!m_client) return bindings;
+
+    auto res = m_client->Get(BuildUrl("/containers/json?all=true"));
+    if (!res || res->status != 200) return bindings;
+
+    try {
+        auto j = json::parse(res->body);
+        if (!j.is_array()) return bindings;
+        for (const auto& item : j) {
+            std::string id = item.value("Id", "");
+            std::string state = item.value("State", "");
+            if (id.empty() || state != "running") continue;
+            if (!item.contains("Ports") || !item["Ports"].is_array()) continue;
+            for (const auto& p : item["Ports"]) {
+                DockerPortBinding b;
+                b.containerId = id;
+                b.hostPort = p.value("PublicPort", 0);
+                b.containerPort = p.value("PrivatePort", 0);
+                b.protocol = p.value("Type", "tcp");
+                if (b.hostPort != 0 && b.containerPort != 0) {
+                    bindings.push_back(b);
+                }
+            }
+        }
+    } catch (...) {}
+
+    return bindings;
+}
+
 bool DockerClient::StopContainer(const std::string& id) {
     if (!m_client) return false;
-    auto res = m_client->Post("/containers/" + id + "/stop");
+    auto res = m_client->Post(BuildUrl("/containers/" + id + "/stop"));
     return res && (res->status == 204 || res->status == 304 || res->status == 200);
 }
 
 bool DockerClient::StartContainer(const std::string& id) {
     if (!m_client) return false;
-    auto res = m_client->Post("/containers/" + id + "/start");
+    auto res = m_client->Post(BuildUrl("/containers/" + id + "/start"));
     return res && (res->status == 204 || res->status == 304 || res->status == 200);
 }
 
 bool DockerClient::RestartContainer(const std::string& id) {
     if (!m_client) return false;
-    auto res = m_client->Post("/containers/" + id + "/restart");
+    auto res = m_client->Post(BuildUrl("/containers/" + id + "/restart"));
     return res && (res->status == 204 || res->status == 200);
 }
 
 bool DockerClient::DeleteContainer(const std::string& id) {
     if (!m_client) return false;
-    // v=true to remove volumes, force=true to force stop and remove
-    auto res = m_client->Delete("/containers/" + id + "?v=true&force=true");
+    // v=true to remove anonymous volumes, force=true to stop and remove.
+    auto res = m_client->Delete(BuildUrl("/containers/" + id + "?v=true&force=true"));
     return res && (res->status == 204 || res->status == 200);
 }
 
@@ -221,15 +250,30 @@ bool DockerClient::ToggleAutostart(const std::string& id, bool enable) {
             {"Name", enable ? "always" : "no"}
         }}
     };
-    auto res = m_client->Post("/containers/" + id + "/update", body.dump(), "application/json");
-    return res && (res->status == 200);
+
+    // Docker-compatible endpoint first.
+    auto res = m_client->Post(BuildUrl("/containers/" + id + "/update"), body.dump(), "application/json");
+    if (res && res->status == 200) return true;
+
+    DebugLog("Docker-compatible container update failed (status " +
+             std::to_string(res ? res->status : 0) + "), trying Podman libpod endpoint");
+
+    // Podman's libpod endpoint accepts restart policy updates even when the
+    // compatibility shim does not expose them.
+    auto libpod = m_client->Post("/libpod/containers/" + id + "/update", body.dump(), "application/json");
+    if (libpod && (libpod->status == 200 || libpod->status == 204)) return true;
+
+    DebugLog(std::string("ToggleAutostart failed. compat=") +
+             (res ? res->body : "no response") +
+             " libpod=" + (libpod ? libpod->body : "no response"));
+    return false;
 }
 
 std::vector<DockerImage> DockerClient::GetImages() {
     std::vector<DockerImage> images;
     if (!m_client) return images;
 
-    auto res = m_client->Get("/images/json");
+    auto res = m_client->Get(BuildUrl("/images/json"));
     if (res && res->status == 200) {
         try {
             auto j = json::parse(res->body);
@@ -237,7 +281,7 @@ std::vector<DockerImage> DockerClient::GetImages() {
                 for (const auto& item : j) {
                     DockerImage img;
                     img.id = item.value("Id", "");
-                    
+
                     // Format short ID
                     if (img.id.rfind("sha256:", 0) == 0 && img.id.length() > 19) {
                         img.id = img.id.substr(7, 12);
@@ -254,13 +298,11 @@ std::vector<DockerImage> DockerClient::GetImages() {
                     img.created = item.value("Created", 0LL);
                     img.size = item.value("Size", 0LL);
 
-                    // Display size
                     double sizeInMb = img.size / 1024.0 / 1024.0;
                     char sizeBuf[64];
                     sprintf_s(sizeBuf, "%.2f MB", sizeInMb);
                     img.displaySize = sizeBuf;
 
-                    // Parse repository and tag
                     if (!img.repoTags.empty() && img.repoTags[0] != "<none>:<none>") {
                         std::string firstTag = img.repoTags[0];
                         size_t colonPos = firstTag.find_last_of(':');
@@ -284,18 +326,54 @@ std::vector<DockerImage> DockerClient::GetImages() {
     return images;
 }
 
+static std::string UrlEncode(const std::string& value) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : value) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(hex[c >> 4]);
+            out.push_back(hex[c & 0x0F]);
+        }
+    }
+    return out;
+}
+
 bool DockerClient::PullImage(const std::string& imageName) {
     if (!m_client) return false;
-    // URL encode the image name
-    std::string path = "/images/create?fromImage=" + imageName;
-    auto res = m_client->Post(path);
-    return res && (res->status == 200);
+
+    // Split "registry:5000/name:tag" correctly (colon before a slash is a
+    // registry port, not a tag separator).
+    std::string image = imageName;
+    std::string tag = "latest";
+    size_t slash = image.find_last_of('/');
+    size_t colon = image.find_last_of(':');
+    if (colon != std::string::npos && (slash == std::string::npos || colon > slash)) {
+        tag = image.substr(colon + 1);
+        image = image.substr(0, colon);
+    }
+
+    std::string path = "/images/create?fromImage=" + UrlEncode(image) + "&tag=" + UrlEncode(tag);
+    // Image pulls can take minutes; the default 5s read timeout is for
+    // status/list calls. Restore it afterwards.
+    m_client->set_read_timeout(300, 0);
+    auto res = m_client->Post(BuildUrl(path));
+    m_client->set_read_timeout(5, 0);
+    if (!res) {
+        DebugLog("PullImage failed: no response");
+        return false;
+    }
+    DebugLog("PullImage status: " + std::to_string(res->status));
+    return res->status == 200;
 }
 
 bool DockerClient::DeleteImage(const std::string& id, bool force) {
     if (!m_client) return false;
     std::string path = "/images/" + id + (force ? "?force=true" : "?force=false");
-    auto res = m_client->Delete(path);
+    auto res = m_client->Delete(BuildUrl(path));
     return res && (res->status == 200);
 }
 
@@ -306,19 +384,16 @@ bool DockerClient::RunImage(const std::string& imageName,
                               const std::string& envVars,
                               bool autostart) {
     if (!m_client) return false;
-    
+
     std::string path = "/containers/create";
     if (!containerName.empty()) {
-        path += "?name=" + containerName;
+        path += "?name=" + UrlEncode(containerName);
     }
-    
-    json body = {
-        {"Image", imageName}
-    };
-    
+
+    json body = { {"Image", imageName} };
     body["HostConfig"] = json::object();
-    
-    // Parse Port Routing (e.g. "8080:80")
+
+    // Parse port routing "8080:80" or "8080:80/udp".
     if (!portRouting.empty()) {
         size_t colonPos = portRouting.find(':');
         if (colonPos != std::string::npos) {
@@ -335,48 +410,54 @@ bool DockerClient::RunImage(const std::string& imageName,
             };
         }
     }
-    
-    // Parse Volume Mapping (e.g. "/host/path:/container/path")
+
     if (!volumeMapping.empty()) {
         body["HostConfig"]["Binds"] = json::array({ volumeMapping });
     }
-    
-    // Parse Environment Variables (e.g. "KEY1=VAL1,KEY2=VAL2")
+
     if (!envVars.empty()) {
         std::vector<std::string> envs;
         std::string current;
         for (char c : envVars) {
             if (c == ',') {
-                if (!current.empty()) {
-                    envs.push_back(current);
-                }
+                if (!current.empty()) envs.push_back(current);
                 current.clear();
             } else {
                 current.push_back(c);
             }
         }
-        if (!current.empty()) {
-            envs.push_back(current);
-        }
+        if (!current.empty()) envs.push_back(current);
         body["Env"] = envs;
     }
-    
-    // Parse Autostart
+
     body["HostConfig"]["RestartPolicy"] = {
         {"Name", autostart ? "always" : "no"}
     };
-    
-    auto res = m_client->Post(path, body.dump(), "application/json");
+
+    auto res = m_client->Post(BuildUrl(path), body.dump(), "application/json");
     if (res && (res->status == 201 || res->status == 200)) {
         try {
             auto j = json::parse(res->body);
             std::string newId = j.value("Id", "");
             if (!newId.empty()) {
-                auto startRes = m_client->Post("/containers/" + newId + "/start");
+                auto startRes = m_client->Post(BuildUrl("/containers/" + newId + "/start"));
                 return startRes && (startRes->status == 204 || startRes->status == 200);
             }
         } catch (...) {}
     }
+    if (res) DebugLog("RunImage failed status: " + std::to_string(res->status) + " body: " + res->body);
+    return false;
+}
+
+bool DockerClient::GetContainerLogs(const std::string& id, std::string& output, int tail) {
+    if (!m_client) return false;
+    std::string path = "/containers/" + id + "/logs?stdout=1&stderr=1&tail=" + std::to_string(tail);
+    auto res = m_client->Get(BuildUrl(path));
+    if (res && res->status == 200) {
+        output = res->body;
+        return true;
+    }
+    if (res) DebugLog("GetContainerLogs status: " + std::to_string(res->status));
     return false;
 }
 
@@ -384,7 +465,7 @@ std::vector<DockerVolume> DockerClient::GetVolumes() {
     std::vector<DockerVolume> volumes;
     if (!m_client) return volumes;
 
-    auto res = m_client->Get("/volumes");
+    auto res = m_client->Get(BuildUrl("/volumes"));
     if (res && res->status == 200) {
         try {
             auto j = json::parse(res->body);
@@ -405,16 +486,14 @@ std::vector<DockerVolume> DockerClient::GetVolumes() {
 
 bool DockerClient::CreateVolume(const std::string& name) {
     if (!m_client) return false;
-    json body = {
-        {"Name", name}
-    };
-    auto res = m_client->Post("/volumes/create", body.dump(), "application/json");
+    json body = { {"Name", name} };
+    auto res = m_client->Post(BuildUrl("/volumes/create"), body.dump(), "application/json");
     return res && (res->status == 201 || res->status == 200);
 }
 
 bool DockerClient::DeleteVolume(const std::string& name) {
     if (!m_client) return false;
-    auto res = m_client->Delete("/volumes/" + name + "?force=true");
+    auto res = m_client->Delete(BuildUrl("/volumes/" + name + "?force=true"));
     return res && (res->status == 204 || res->status == 200);
 }
 
@@ -422,7 +501,7 @@ std::vector<DockerNetwork> DockerClient::GetNetworks() {
     std::vector<DockerNetwork> networks;
     if (!m_client) return networks;
 
-    auto res = m_client->Get("/networks");
+    auto res = m_client->Get(BuildUrl("/networks"));
     if (res && res->status == 200) {
         try {
             auto j = json::parse(res->body);
@@ -430,12 +509,7 @@ std::vector<DockerNetwork> DockerClient::GetNetworks() {
                 for (const auto& item : j) {
                     DockerNetwork net;
                     net.id = item.value("Id", "");
-                    
-                    // Format short ID
-                    if (net.id.length() > 12) {
-                        net.id = net.id.substr(0, 12);
-                    }
-                    
+                    if (net.id.length() > 12) net.id = net.id.substr(0, 12);
                     net.name = item.value("Name", "");
                     net.driver = item.value("Driver", "");
                     net.scope = item.value("Scope", "");
@@ -449,18 +523,13 @@ std::vector<DockerNetwork> DockerClient::GetNetworks() {
 
 bool DockerClient::CreateNetwork(const std::string& name, const std::string& driver) {
     if (!m_client) return false;
-    json body = {
-        {"Name", name},
-        {"Driver", driver}
-    };
-    auto res = m_client->Post("/networks/create", body.dump(), "application/json");
+    json body = { {"Name", name}, {"Driver", driver} };
+    auto res = m_client->Post(BuildUrl("/networks/create"), body.dump(), "application/json");
     return res && (res->status == 201 || res->status == 200);
 }
 
 bool DockerClient::DeleteNetwork(const std::string& id) {
     if (!m_client) return false;
-    auto res = m_client->Delete("/networks/" + id);
+    auto res = m_client->Delete(BuildUrl("/networks/" + id));
     return res && (res->status == 204 || res->status == 200);
 }
-
-
