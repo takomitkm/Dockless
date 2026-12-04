@@ -22,7 +22,7 @@
 | 16 | VM 重启后恢复转发 | 已实现 + 校机已实际验证（D-H G） | 重启后 restart=always 容器回来，18080 再次 nginx |
 | 17 | TCP + UDP hostfwd | 已实现 + 校机已实际验证（QMP add/remove） | F2 UDP add/remove 均接受 |
 | 18 | DockerClient 类名保留但连 Podman | 已实现 + 校机已实际验证（GUI 连接、列表） | GUI 窗口 Docker: Connected，portforward 使用容器列表 |
-| 19 | GUI 菜单级回归（Pull/Create/Start/Stop/Restart/Delete、Volume、Network、Logs、SSH 关机、VM 重启、GUI 退出） | 校机已实际验证（`gui-menu-regression.ps1` 全部 PASS；原生托盘弹窗在非交互会话不可开，走同一 C++ 处理器钩子） | `tests/results/gui-menu-regression.txt` |
+| 19 | GUI 菜单级回归（Pull/Create/Start/Stop/Restart/Delete、Volume、Network、Logs、SSH 关机、VM 重启、GUI 退出） | 校机已实际验证；原始日志为 **14 PASS / 0 FAIL**（此前“16”为误报，已修正，机器统计） | `tests/results/gui-menu-regression.txt` |
 | 20 | 校机测试包 tests/school-machine/ | 已实现 | README/run-tests/guest-provision/verify/expected |
 | 21 | QEMU 版本/启动参数/日志保存 | 已实现 + 校机已实际验证 | qemu.cmdline + vm_log + 本报告第 8 节 |
 | 22 | 当前机器安装验收 | 失败（本地安全软件拦截安装器启动，未提权绕过） | `current-install-20261204-092158.txt` |
@@ -37,3 +37,17 @@
 > - GUI 菜单级回归：Pull Image（HTTP 200）、Create Container（running + 端口可达）、Stop/Start/Restart/Delete、Volume/Network 增删、VM Logs、SSH 关机、VM 重启、GUI 退出 —— 全部 PASS（`gui-menu-regression.txt`）。
 >
 > 说明：校机 Docker Hub 不可达（registry-1.docker.io 超时），测试用 `quay.io/libpod/alpine` 构建本地 `localhost/nginx-local` 代替 `nginx:alpine`；这不影响端口转发/容器生命周期结论。
+
+
+## 本轮增量（代理 / 安全 / 测试可信度）
+
+| 项目 | 状态 | 证据 |
+|---|---|---|
+| Guestfwd 代理转发（Guest → 10.0.2.100:17897 → QEMU → Windows 127.0.0.1:7890） | 已实现 + 校机已实际验证（CONNECT 200 到达宿主代理；上游超时另计） | `tests/results/proxy-tests.txt` |
+| Podman API 服务代理环境 | 校机已实际验证（服务进程 `/proc/<pid>/environ` 含 HTTP_PROXY/HTTPS_PROXY/NO_PROXY） | `tests/results/proxy-tests.txt` |
+| Docker Hub 拉取 | BLOCKED：宿主代理 7890 对 `registry-1.docker.io`/`auth.docker.io` CONNECT 后超时；7897 未监听。未改 Mihomo/防火墙。 | `tests/results/proxy-tests.txt` |
+| 容器继承 guestfwd 代理 | 已防止（`containers.conf [containers] http_proxy=false`） | `guest-provision.sh` |
+| SSH 凭据 | 已实现（仓库私钥/固定口令移除；per-install 密钥 + fw_cfg 注入；SSH 关机实测 PASS） | 代码 + `proxy-tests.txt` |
+| QMP 健壮性 | 已实现（partial send、异步 event、id 匹配、timeout 断开；hostfwd 错误字符串） | `QmpClient.cpp` |
+| UDP 真实流量 | 校机已实际验证（socat UDP echo 经 hostfwd 回环） | `tests/school-machine/udp-hostfwd-test.ps1` |
+| 当前机器安装测试 | 已修复 BLOCKED 语义（installer 进程创建失败即跳过后续依赖检查，不再误报 GUI PASS） | `tests/current-machine-install-test.ps1` |

@@ -13,9 +13,15 @@ $log = Join-Path $results "current-install-$stamp.txt"
 Start-Transcript -Path $log | Out-Null
 
 $fail = 0
+$blocked = 0
+$pass = 0
 function Check($cond, $msg) {
-    if ($cond) { Write-Host "[PASS] $msg" -ForegroundColor Green }
+    if ($cond) { $script:pass++; Write-Host "[PASS] $msg" -ForegroundColor Green }
     else { Write-Host "[FAIL] $msg" -ForegroundColor Red; $script:fail++ }
+}
+function Block($msg) {
+    Write-Host "[BLOCKED] $msg" -ForegroundColor Yellow
+    $script:blocked++
 }
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -38,10 +44,25 @@ if (Test-Path (Join-Path $installDir 'unins000.exe')) {
 
 # ---- install (normal user) ----
 Write-Host "Running: $Installer /VERYSILENT /DIR=$installDir"
-$p = Start-Process -FilePath $Installer -ArgumentList @(
-    '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',
-    "/DIR=$installDir","/LOG=$results\install-$stamp.log"
-) -PassThru -Wait
+$p = $null
+$startErr = $null
+try {
+    $p = Start-Process -FilePath $Installer -ArgumentList @(
+        '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',
+        "/DIR=$installDir","/LOG=$results\install-$stamp.log"
+    ) -PassThru -Wait -ErrorAction Stop
+} catch {
+    $startErr = $_.Exception.Message
+}
+if ($null -eq $p -or $null -ne $startErr) {
+    Block "Windows refused to create the installer process. No elevation or policy bypass attempted."
+    Write-Host "SYSTEM ERROR: $startErr"
+    Write-Host ""
+    Write-Host "BLOCKED / INCONCLUSIVE: installer-dependent checks skipped (no misleading PASS)."
+    Write-Host "PASS: $script:pass  FAIL: $script:fail  BLOCKED: $script:blocked"
+    Stop-Transcript | Out-Null
+    exit 2
+}
 Check ($p.ExitCode -eq 0) "installer exit code 0 (got $($p.ExitCode))"
 Check (Test-Path (Join-Path $installDir 'Dockless.exe')) "Dockless.exe installed"
 Check (Test-Path (Join-Path $installDir 'qemu\qemu-system-x86_64.exe')) "QEMU installed"
@@ -61,9 +82,15 @@ Check (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows NT\CurrentVersio
 
 # ---- GUI starts (VM auto-start suppressed on this machine by design) ----
 $env:DOCKLESS_NO_AUTOSTART = '1'
-$gui = Start-Process -FilePath (Join-Path $installDir 'Dockless.exe') -WorkingDirectory $installDir -PassThru
+$gui = $null
+try { $gui = Start-Process -FilePath (Join-Path $installDir 'Dockless.exe') -WorkingDirectory $installDir -PassThru -ErrorAction Stop } catch { Block "GUI process could not be created: $($_.Exception.Message)" }
+if ($null -eq $gui) {
+    Write-Host "PASS: $script:pass  FAIL: $script:fail  BLOCKED: $script:blocked"
+    Stop-Transcript | Out-Null
+    exit 2
+}
 Start-Sleep -Seconds 5
-$guiAlive = -not $gui.HasExited
+$guiAlive = (-not $gui.HasExited) -and ($gui.Id -gt 0)
 Check $guiAlive "Dockless GUI process starts"
 if ($guiAlive) {
     $gui.Refresh()

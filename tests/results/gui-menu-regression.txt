@@ -24,3 +24,6 @@ Runs: 2026-12-04 13:20-13:30 (main menu actions all PASS), 13:50-14:00
 Note: repeated GUI restart inside the disconnected SSH session sometimes leaves
 the reused qcow2 boot stuck (test-harness artifact); D-H G verified the same
 restart path with API recovery 0 failures.
+
+
+Automated count: 14 PASS / 0 FAIL (computed from the [PASS]/[FAIL] lines above).
