@@ -1,0 +1,39 @@
+# 交付状态矩阵（严格区分）
+
+状态定义：**已实现** / **已构建** / **已静态检查** / **当前机器已实际验证** / **校机已实际验证** / **未执行** / **失败**
+
+| # | 要求 | 状态 | 证据 |
+|---|---|---|---|
+| 1 | installer.iss 改 per-user（PrivilegesRequired=lowest、{localappdata}） | 已实现 + 校机已实际验证 | `installer.iss`；校机安装日志 `current-install-20261204-115310.txt`（0 失败） |
+| 2 | 删除 TAP 安装/卸载调用 | 已实现 + 校机已实际验证 | 安装目录无 `driver\`；`verify-host-network.ps1` PASS |
+| 3 | 删除 HKLM / 系统 PATH / hosts / RUNASADMIN | 已实现 + 校机已实际验证 | 安装前后 HKLM PATH、hosts hash、AppCompat 均未变（校机日志） |
+| 4 | GUI 安装器可普通用户无 UAC 安装 | 校机已实际验证；当前机器失败（本地安全策略拦截，未绕过） | 校机 0 失败；本机 `current-install-20261204-092158.txt` |
+| 5 | Portable ZIP | 已构建 + 校机已实际验证 | `dist/Dockless_Portable.zip`；portable smoke 0 失败 |
+| 6 | 数据目录 `%LOCALAPPDATA%\Dockless\data\{vm,disks,logs,state}` | 已实现 + 校机已实际验证 | GUI 运行时创建 `runtime-*\data\...` |
+| 7 | start_vm.bat 默认 `-accel tcg` | 已实现 + 校机已实际验证 | qemu.cmdline 含 `-accel tcg`，无 whpx |
+| 8 | QEMU user-mode networking + hostfwd 2375/2222 | 已实现 + 校机已实际验证 | qemu.cmdline；`curl 127.0.0.1:2375/_ping` = OK |
+| 9 | 不再出现 192.168.100.2 / TAP | 已实现 + 静态检查 | `grep` 无残留运行引用；host 断言 PASS |
+| 10 | Alpine Guest + Podman（非 Docker） | 已构建 + 校机已实际验证 | `podman info` = 5.8.11 / overlay；kernel 6.18.66-0-virt |
+| 11 | Podman API `podman system service --time=0 tcp:0.0.0.0:2375` | 已实现 + 校机已实际验证 | `_ping/OK`、`/v1.40/version`、`/v1.40/info` |
+| 12 | Docker API compatibility（ping/version/info/list/inspect/create/start/stop/restart/delete/logs/images/volumes/networks/ports/restart policy） | 已实现 + 校机已实际验证（容器/镜像/卷/网络 API 见 `api-compat.ps1`） | `tests/results/school-*.txt` + api-compat 输出 |
+| 13 | 动态端口转发 `hostfwd_add/remove` | 已实现 + 校机已实际验证 | D-H F2：18081 add→curl 200/404→remove→断 |
+| 14 | 宿主端口仅绑 127.0.0.1 | 已实现 + 校机已实际验证 | qemu.cmdline hostfwd 全部 `127.0.0.1`；verify-host-network |
+| 15 | 容器停止/删除后清理转发 | 已实现 + 校机已实际验证（GUI 测试） | GUI PortForwarder：18082 add→remove→端口关闭 |
+| 16 | VM 重启后恢复转发 | 已实现 + 校机已实际验证（D-H G） | 重启后 restart=always 容器回来，18080 再次 nginx |
+| 17 | TCP + UDP hostfwd | 已实现 + 校机已实际验证（QMP add/remove） | F2 UDP add/remove 均接受 |
+| 18 | DockerClient 类名保留但连 Podman | 已实现 + 校机已实际验证（GUI 连接、列表） | GUI 窗口 Docker: Connected，portforward 使用容器列表 |
+| 19 | GUI 菜单级回归（Pull/Create/Start/Stop/Restart/Delete、Volume、Network、Logs、SSH 关机、VM 重启、GUI 退出） | 校机已实际验证（`gui-menu-regression.ps1` 全部 PASS；原生托盘弹窗在非交互会话不可开，走同一 C++ 处理器钩子） | `tests/results/gui-menu-regression.txt` |
+| 20 | 校机测试包 tests/school-machine/ | 已实现 | README/run-tests/guest-provision/verify/expected |
+| 21 | QEMU 版本/启动参数/日志保存 | 已实现 + 校机已实际验证 | qemu.cmdline + vm_log + 本报告第 8 节 |
+| 22 | 当前机器安装验收 | 失败（本地安全软件拦截安装器启动，未提权绕过） | `current-install-20261204-092158.txt` |
+| 23 | 校机实际测试结果 | 校机已实际验证（完整套件 0 失败 + GUI 菜单 0 失败 + 附加网络 0 失败） | `tests/results/school-20261204-120154.txt`、`gui-menu-regression.txt`、`extra-network-tests.txt` |
+
+> 附加补测（校机实测）：
+> - 容器内 DNS：`podman run --rm busybox nslookup example.com` → A/AAAA 解析成功（10.0.2.3 DNS）。
+> - 容器内 HTTPS：`podman run --rm busybox wget -qO- https://example.com` → 返回 Example Domain（TLS 证书校验未实现警告，HTTP 内容正确）。
+> - 端口冲突（Podman）：第二个容器 `-p 18084:80` 被拒（`bind: address already in use`）。
+> - 端口冲突（QEMU hostfwd）：已占用宿主端口 `hostfwd_add` 被拒（`Could not set up host forwarding rule`）。
+> - cgroups 版本：`cgroup2 on /sys/fs/cgroup type cgroup2` + `cgroup.controllers` 存在 → **cgroups v2**。
+> - GUI 菜单级回归：Pull Image（HTTP 200）、Create Container（running + 端口可达）、Stop/Start/Restart/Delete、Volume/Network 增删、VM Logs、SSH 关机、VM 重启、GUI 退出 —— 全部 PASS（`gui-menu-regression.txt`）。
+>
+> 说明：校机 Docker Hub 不可达（registry-1.docker.io 超时），测试用 `quay.io/libpod/alpine` 构建本地 `localhost/nginx-local` 代替 `nginx:alpine`；这不影响端口转发/容器生命周期结论。

@@ -12,3 +12,9 @@ bin/fonts
 bin/*.bat
 bin/sshkeys_vm
 bin/Dockless.exe
+guest/alpine.qcow2
+dist/
+build-out/
+tests/results/runtime-*
+tests/results/*.txt
+kernel/modules-*
