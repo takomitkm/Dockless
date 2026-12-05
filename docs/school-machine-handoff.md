@@ -55,7 +55,10 @@ curl.exe http://127.0.0.1:2375/v1.40/containers/json
 - guest 走 `http://10.0.2.2:7890`（QEMU user-net 网关），**没有 guestfwd**。
 - 拉镜像前先确认宿主代理可用：
   `curl.exe -x http://127.0.0.1:7890 -o NUL -w "%{http_code}" https://registry-1.docker.io/v2/` → 401 为正常。
-- 若代理节点死，API pull 会 `i/o timeout`；可临时重启 podman-api 不带代理 env 走直连。
+- 若代理节点死，API pull 会 `i/o timeout`；**不要**把"去掉代理走直连"当成可靠兜底：
+  2026-12-06 实测 guest 直连 `registry-1.docker.io` 超时（`DIRECT_REGISTRY=000`），
+  曾经"去 env 直连成功"只是上游临时可达的假象。正解是换 Mihomo 节点或
+  确认宿主代理可用，而不是拆掉 Dockless 的代理配置。
 
 ## 3. 验收过的范围（别过度承诺）
 - 代理链路 9 PASS：`tests/results/proxy-tests.txt`
@@ -72,6 +75,13 @@ curl.exe http://127.0.0.1:2375/v1.40/containers/json
 5. Docker API 无认证，只绑 `127.0.0.1:2375`；不要转发到外部。
 6. 只有 Linux/amd64 容器；无 Windows 容器、无 ARM/binfmt、无 GPU/设备直通。
 7. 默认 VM 2G RAM/16G qcow2，TCG 比硬件虚拟化慢。
+8. **宿主机 D 盘空间不足会让 guest ext4 转只读**：2026-12-06 校机 D 盘仅剩
+   ~4 GB 时出现 `I/O error, dev vda` → `Aborting journal` → `Remounting
+   filesystem read-only`。此时 `/etc/conf.d/podman-api` 写不进去（保持 0 字节），
+   任何"代理配置没生效/pull 超时"的排查都不可信。判据：
+   `ssh ... "cat /proc/mounts | grep ' / '"`，看到 `ro` 或 `emergency_ro` 就要
+   先释放宿主机磁盘空间/换盘，而不是改代理。当前 VM 的 `/etc/containers/containers.conf`
+   里的代理 env 是只读之前写进去的，所以"进程无 proxy env 但仍能 pull"不代表直连可用。
 
 ## 5. 一句话给 agent
 > 校机上用 `cmd /c D:\yzd\dockless-test\run-proxy.bat` 起 VM，看到 `curl http://127.0.0.1:2375/_ping` 返回 OK 后，用 `http://127.0.0.1:2375/v1.40/*` Docker API 或 `ssh -p 2222 -i D:\yzd\dockless-test\dhrun\sshkeys_vm root@127.0.0.1` 进 guest 用 `podman` 跑 Linux/amd64 容器；代理走 10.0.2.2:7890，容器不继承代理；细节和坑看本文件与 `tests/results/*.txt`。
