@@ -42,6 +42,22 @@ See [docs/architecture.md](docs/architecture.md) for details.
 * [x] Dynamic container port publishing through QEMU hostfwd
 * [x] VM status, logs, graceful shutdown
 * [x] SSH access on `127.0.0.1:2222`
+* [x] Optional host HTTP proxy for image pulls (guest reaches it at `10.0.2.2:<port>` via QEMU user-mode gateway; no guestfwd, no LAN listener)
+
+## Quick start (one-click usage)
+
+1. Install with `Dockless_Setup.exe` (normal user, no UAC), or unzip
+   `Dockless_Portable.zip` and run `Dockless.exe`.
+2. Launch Dockless. It boots the Alpine VM automatically on first use (TCG,
+   ~15–30 s). The status bar shows `VM: Running` and the API ping returning OK
+   when ready — the first pull may take longer.
+3. Use the GUI: **Images → Pull** to fetch an image, then **Run** to create a
+   container with published ports; **Containers / Volumes / Networks** tabs
+   manage the rest. The VM can be stopped/restarted from the tray or status bar.
+4. If your network needs an HTTP proxy to reach Docker Hub, enable it in
+   `config.xml` (see Configuration). The guest then pulls through
+   `http://10.0.2.2:<port>` on the host; containers themselves do **not**
+   inherit the proxy.
 
 ## Install
 
@@ -79,6 +95,15 @@ folder. A `portable.mode` marker keeps all VM data under `<folder>\data`.
     <Accel>tcg</Accel>
     <QmpPort>4445</QmpPort>
   </Vm>
+  <Proxy>
+    <!-- Set Enabled to true if the host needs an HTTP proxy to reach registries.
+         Host/Port are the Windows-side loopback proxy; the guest always uses
+         http://10.0.2.2:<Port> (QEMU user-net gateway). -->
+    <Enabled>false</Enabled>
+    <Scheme>http</Scheme>
+    <Host>127.0.0.1</Host>
+    <Port>7890</Port>
+  </Proxy>
 </Configuration>
 ```
 
@@ -101,10 +126,33 @@ pwsh -File tests/school-machine/run-tests.ps1 -BuildImage
 The guest image is built by `guest/build-alpine-image.sh` (Alpine minirootfs
 3.24 + Podman 5.8 + linux-virt 6.18.66).
 
-## Status
+## Status / known limitations
 
 Dockless is experimental. The architecture, VM image and client are subject
 to change. Do not use it for production workloads yet.
+
+Verified on the school machine (non-elevated, QEMU TCG): installer, portable
+ZIP, API compatibility, container lifecycle (stop/start/restart/delete),
+published-port reachability, dynamic QMP hostfwd, UDP forwarding, Docker Hub
+pulls (CLI / API / GUI) and GUI menu regression — see `tests/results/*.txt`.
+
+Known limits / not verified:
+
+* Linux containers only (Alpine guest, kernel `6.18.66-0-virt`); no Windows
+  containers, no non-amd64 architectures (no binfmt), no GPU / device passthrough.
+* Default VM is 2 GB RAM / 16 GB qcow2 (grows on demand); TCG is slower than
+  hardware-accelerated virtualization.
+* The Docker-compatible API is **unauthenticated** and bound to
+  `127.0.0.1:2375` — any local process can reach it. Do not port-forward it
+  beyond loopback. See `docs/security-audit.md`.
+* Hardware virtualization disabled (no VT-x/AMD-V at BIOS) was not separately
+  re-tested; TCG was used throughout but on a machine with virtualization available.
+* If the host proxy uses a selector node, a dead upstream can make image pulls
+  time out even though the proxy port is open; verify the host proxy with a
+  direct `curl -x http://127.0.0.1:<port> https://registry-1.docker.io/v2/`
+  (HTTP 401 = reachable) before blaming Dockless.
+* The installer on the current development machine is blocked by local
+  security policy; the same installer succeeded on the school machine.
 
 ## License
 
