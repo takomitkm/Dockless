@@ -55,10 +55,14 @@ curl.exe http://127.0.0.1:2375/v1.40/containers/json
 - guest 走 `http://10.0.2.2:7890`（QEMU user-net 网关），**没有 guestfwd**。
 - 拉镜像前先确认宿主代理可用：
   `curl.exe -x http://127.0.0.1:7890 -o NUL -w "%{http_code}" https://registry-1.docker.io/v2/` → 401 为正常。
-- 若代理节点死，API pull 会 `i/o timeout`；**不要**把"去掉代理走直连"当成可靠兜底：
-  2026-12-06 实测 guest 直连 `registry-1.docker.io` 超时（`DIRECT_REGISTRY=000`），
-  曾经"去 env 直连成功"只是上游临时可达的假象。正解是换 Mihomo 节点或
-  确认宿主代理可用，而不是拆掉 Dockless 的代理配置。
+- 若 API pull 报 `i/o timeout`，**先查 `/etc/conf.d/podman-api` 是否带 CRLF**：
+  2026-12-06 定案的真实缺陷是 `configure_guest_proxy.bat` 用 batch `echo`
+  生成配置为 CRLF，写进 guest 后环境变量值尾部带 `\r`，Go 的代理 URL 解析
+  判定无效并**静默回退直连** → `dial tcp <registry>:443: i/o timeout`。
+  已修：推送时 guest 侧 `tr -d '\r'`。判据：
+  `ssh ... "od -c /etc/conf.d/podman-api | head -2"` 不应出现 `\r`。
+  若确认无 CRLF 且节点正常仍失败，再换 Mihomo 节点；guest 直连 Docker Hub
+  实测不可用（`DIRECT_REGISTRY=000`），不要把拆代理当兜底。
 
 ## 3. 验收过的范围（别过度承诺）
 - 代理链路 9 PASS：`tests/results/proxy-tests.txt`

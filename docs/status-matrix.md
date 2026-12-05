@@ -45,6 +45,7 @@
 |---|---|---|
 | 代理转发（Guest → 10.0.2.2:7890 → QEMU user-mode 网关 → Windows 127.0.0.1:7890） | 已实现 + 校机全链路 PASS（guest CONNECT 200、registry 401）。原先的 guestfwd 10.0.2.100:17897 恒超时，且绑定到 10.0.2.2 会与 slirp 网关冲突导致 QEMU 退出（WSAEventSelect），已移除。 | `tests/results/proxy-tests.txt` |
 | Podman API 服务代理环境 | 校机已实际验证（服务进程 `/proc/<pid>/environ` 含 HTTP_PROXY/HTTPS_PROXY/NO_PROXY；conf.d 与 containers.conf [engine] env 两处一致） | `tests/results/proxy-tests.txt` |
+| 代理配置 CRLF 缺陷（已修复） | `configure_guest_proxy.bat` 原以 batch echo 生成 CRLF 配置，guest 内环境变量值尾带 `\r` → Go 代理 URL 解析失效并**静默回退直连** → `i/o timeout`。推送时改为 guest 侧 `tr -d '\r'`。修复后干净 VM（dhrun2）上 API pull 200、GUI pull 6 PASS。 | `tests/results/gui-pull-dockerhub-fresh-vm.txt` |
 | Docker Hub 拉取 | **全链路 PASS**：guest curl、Podman CLI、Windows Docker-compatible API 均成功拉取 `busybox:latest`。宿主 Mihomo 7890 可用（切到「美国高速05」ST 节点后），7897 未监听（预期）。 | `tests/results/proxy-tests.txt` |
 | GUI Pull Docker Hub（菜单实测） | **5 PASS / 0 FAIL**：真实鼠标点击 Images→Pull 输入→Pull 按钮触发 `PullImage status 200`，guest 内确认 `docker.io/library/hello-world:latest` 落盘。含断连会话下 `WM_APP+100 (1005)` handler 路径 | `tests/results/gui-pull-dockerhub.txt` |
 | GUI 核心回归（最终 exe） | **13 PASS / 0 FAIL**：用重建后的 exe 在代理 VM 上实测 Stop/Start/Restart/Delete、Volume 增删、Network 增删 | `tests/results/gui-core-regression.txt` |

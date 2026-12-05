@@ -58,9 +58,12 @@ echo proxy sync: SSH did not become ready >> "%LOG%"
 exit /b 1
 
 :push
-ssh %SSH_OPTS% root@127.0.0.1 "cat > /etc/conf.d/podman-api && chmod 600 /etc/conf.d/podman-api" < "%CONF%" >nul 2>&1
+REM Strip CR: batch writes CRLF, but a trailing \r inside HTTP_PROXY makes
+REM the URL invalid for Go's proxy parser (silent fallback to a direct dial,
+REM which then times out). Keep guest-side configs LF-only.
+ssh %SSH_OPTS% root@127.0.0.1 "tr -d '\r' > /etc/conf.d/podman-api && chmod 600 /etc/conf.d/podman-api" < "%CONF%" >nul 2>&1
 if errorlevel 1 goto :failed
-ssh %SSH_OPTS% root@127.0.0.1 "cat > /etc/containers/containers.conf" < "%ENGINE%" >nul 2>&1
+ssh %SSH_OPTS% root@127.0.0.1 "tr -d '\r' > /etc/containers/containers.conf" < "%ENGINE%" >nul 2>&1
 if errorlevel 1 goto :failed
 ssh %SSH_OPTS% root@127.0.0.1 "rc-service podman-api restart" >nul 2>&1
 if errorlevel 1 goto :failed
