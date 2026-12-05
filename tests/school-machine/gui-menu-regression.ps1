@@ -38,7 +38,8 @@ function ContainerState($name) {
     return $c.State
 }
 function Guest($cmd) {
-    $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm'
+    $key = Join-Path $env:LOCALAPPDATA 'Dockless\sshkeys_vm'
+if (-not (Test-Path $key)) { $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm' }
     $bat = Join-Path $env:TEMP ('gm-' + [guid]::NewGuid().ToString('N') + '.bat')
     $out = Join-Path $env:TEMP ('gm-' + [guid]::NewGuid().ToString('N') + '.out')
     $err = Join-Path $env:TEMP ('gm-' + [guid]::NewGuid().ToString('N') + '.err')
@@ -69,7 +70,8 @@ if (-not $apiReady) { Write-Host "GUI menu aborted: VM not ready"; exit 1 }
 
 # Seed the web image into the fresh VM (Docker Hub is blocked on this
 # network; build from the reachable quay.io base like the other suites).
-$key0 = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm'
+$key0 = Join-Path $env:LOCALAPPDATA 'Dockless\sshkeys_vm'
+if (-not (Test-Path $key0)) { $key0 = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm' }
 $seed = Join-Path $env:TEMP 'gui-seed.bat'
 Set-Content $seed -Value @('@echo off', ('ssh.exe -p 2222 -i "' + $key0 + '" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=8 -o BatchMode=yes root@127.0.0.1 "podman pull quay.io/libpod/alpine:latest"'), ('ssh.exe -p 2222 -i "' + $key0 + '" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=8 -o BatchMode=yes root@127.0.0.1 "podman run --name webbuild quay.io/libpod/alpine:latest apk add --no-cache nginx"'), ('ssh.exe -p 2222 -i "' + $key0 + '" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=8 -o BatchMode=yes root@127.0.0.1 "podman commit --change ''CMD [\"nginx\",\"-g\",\"daemon off;\"]'' webbuild localhost/nginx-local:latest"'), ('ssh.exe -p 2222 -i "' + $key0 + '" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=8 -o BatchMode=yes root@127.0.0.1 "podman rm webbuild"')) -Encoding ASCII
 & cmd.exe /c $seed | Out-Null

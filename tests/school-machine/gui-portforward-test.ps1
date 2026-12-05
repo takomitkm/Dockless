@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Continue'
 $script:Fail = 0
 function Check($c,$m){ if($c){Write-Host "[PASS] $m" -ForegroundColor Green}else{Write-Host "[FAIL] $m" -ForegroundColor Red;$script:Fail++} }
 function Guest($cmd,[int]$t=60){
-  $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm'
+  $key = Join-Path $env:LOCALAPPDATA 'Dockless\sshkeys_vm'
+if (-not (Test-Path $key)) { $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm' }
   $bat = Join-Path $env:TEMP ("gpf-" + [guid]::NewGuid().ToString('N') + '.bat')
   Set-Content $bat -Value @('@echo off', ('ssh.exe -p 2222 -i "' + $key + '" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=8 -o BatchMode=yes root@127.0.0.1 "' + $cmd + '"')) -Encoding ASCII
   $out = Join-Path $env:TEMP ('gpf-' + [guid]::NewGuid().ToString('N') + '.out')

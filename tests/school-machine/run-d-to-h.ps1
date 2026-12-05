@@ -7,7 +7,8 @@ function Check($c, $m) {
 }
 # Robust guest SSH: kills ssh after 30s so the suite can never hang.
 function Guest($command, [int]$timeout = 60) {
-    $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm'
+    $key = Join-Path $env:LOCALAPPDATA 'Dockless\sshkeys_vm'
+if (-not (Test-Path $key)) { $key = Join-Path $RepoRoot 'app\resources\scripts\sshkeys_vm' }
     $id = [guid]::NewGuid().ToString('N')
     $bat = Join-Path $env:TEMP "dockless-ssh-$id.bat"
     $outFile = Join-Path $env:TEMP "dockless-ssh-$id.out"

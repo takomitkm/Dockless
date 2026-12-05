@@ -1,0 +1,14 @@
+[PASS] Fresh GUI binary exists (rebuilt from latest sources)
+[PASS] GUI process starts
+[PASS] GUI window found
+[PASS] GUI Pull Image via real mouse clicks (hello-world:latest) -> PullImage status 200
+[PASS] GUI Pull Image handler (hello-world:latest) -> PullImage status 200
+guest images: localhost/nginx-local:latest
+<none>:<none>
+<none>:<none>
+docker.io/library/hello-world:latest
+quay.io/libpod/busybox:latest
+quay.io/libpod/alpine:latest
+
+[PASS] Docker Hub hello-world image present in guest after GUI pull
+GUI Docker Hub pull failures: 0

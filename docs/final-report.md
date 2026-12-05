@@ -123,8 +123,10 @@ qemu-system-x86_64.exe -L <app>\qemu -machine q35 -accel tcg -cpu max
 2. **Docker Hub 代理接入（已解决）**：校机 guest 通过 QEMU user-net 网关 `10.0.2.2:7890`
    访问宿主 HTTP 代理（用户要求切到「美国高速05」节点后 Miaomo 7890 可用）。guest curl、
    Podman CLI、Windows Docker-compatible API 三层 `podman pull busybox:latest` 全部实测成功
-   （0 FAIL / 0 BLOCKED，`tests/results/proxy-tests.txt`）。其余测试仍用
-   `quay.io/libpod/alpine` + 本地构建 nginx 镜像以保证可复现，交付镜像不预装业务镜像。
+   （0 FAIL / 0 BLOCKED，`tests/results/proxy-tests.txt`）。**GUI Pull Docker Hub 菜单实测
+   5 PASS / 0 FAIL**：真实鼠标点击触发 `PullImage status 200`，guest 内确认
+   `docker.io/library/hello-world:latest` 落盘（`tests/results/gui-pull-dockerhub.txt`）。
+   其余测试仍用 `quay.io/libpod/alpine` + 本地构建 nginx 镜像以保证可复现，交付镜像不预装业务镜像。
 3. **QEMU ACPI powerdown**：`-display none` 下 guest 无 ACPI 输入设备，`system_powerdown`
    不触发关机；GUI 会回退到 SSH `poweroff`（`poweroff_vm.bat`），已实测可用。
 4. **GUI 目视回归未自动化点击**：校机以 SSH 会话启动 GUI 只能验证进程/端口转发逻辑，

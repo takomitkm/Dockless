@@ -19,7 +19,9 @@ messages, but two operations are not reliable from that environment:
 The automation therefore drives the real GUI controls with `PostMessage`
 (verified by screenshots and API state) and uses an explicit message hook
 (`WM_APP+100`) that calls the **same C++ handlers** as the tray menu items
-for Restart/Stop/Exit; no fake API calls are injected.
+(1002 Restart VM, 1003 Stop VM, 1004 Exit) and as the Images > Pull button
+(1005 pulls `DOCKLESS_TEST_PULL_IMAGE` via `ExecuteImageAction("pull")`);
+no fake API calls are injected.
 
 ## Verified controls (school machine, non-elevated)
 

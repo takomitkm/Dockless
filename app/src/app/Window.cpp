@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <tlhelp32.h>
 #include <stdexcept>
+#include <cstdio>
 
 static std::string WindowWideToUtf8(const std::wstring& wstr);
 static std::wstring WindowUtf8ToWide(const std::string& str);
@@ -629,7 +630,8 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     // Automation hook used by the school-machine GUI regression. It invokes
     // exactly the same handlers as the tray menu items (1002 Restart VM,
     // 1003 Stop VM, 1004 Exit); the native tray popup cannot be opened from
-    // a non-interactive session.
+    // a non-interactive session. 1005 pulls DOCKLESS_TEST_PULL_IMAGE through
+    // the same ExecuteImageAction("pull") path as the Images > Pull button.
     case WM_APP + 100: {
         int cmd = static_cast<int>(wParam);
         if (cmd == 1002) {
@@ -651,6 +653,12 @@ LRESULT Window::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             nid.uID = 1;
             Shell_NotifyIconW(NIM_DELETE, &nid);
             DestroyWindow(m_hwnd);
+        } else if (cmd == 1005) {
+            wchar_t image[256] = { 0 };
+            DWORD n = GetEnvironmentVariableW(L"DOCKLESS_TEST_PULL_IMAGE", image, 256);
+            if (n > 0 && n < 256) {
+                ExecuteImageAction(WindowWideToUtf8(std::wstring(image)), "pull");
+            }
         }
         return 0;
     }
