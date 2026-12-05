@@ -70,8 +70,11 @@ Check ($img -match 'nginx-local') "nginx-local image present in guest"
 # Containers page is the default tab: stop/start/restart/delete a container
 # created via the API (the create path was verified by the full 14-PASS run).
 $cname = 'gui-reg-' + (Get-Date -Format 'HHmmss')
-Guest ("podman run -d --name $cname localhost/nginx-local:latest") | Out-Null
-Start-Sleep -Seconds 3
+# The nginx-local image's baked CMD is `mkdir -p /run/nginx` (a one-shot
+# command), so a container started with it exits immediately. Override CMD
+# with nginx in the foreground so state transitions are observable.
+Guest ("podman run -d --name $cname localhost/nginx-local:latest nginx -g 'daemon off;'") | Out-Null
+Start-Sleep -Seconds 4
 Check ((ContainerState $cname) -eq 'running') "test container running"
 
 Click-At $hwnd 100 152

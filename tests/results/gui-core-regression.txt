@@ -1,0 +1,14 @@
+[PASS] Fresh GUI binary exists
+[PASS] GUI process starts
+[PASS] GUI window found
+[PASS] nginx-local image present in guest
+[PASS] test container running
+[PASS] Stop button: container exited
+[PASS] Start button: container running
+[PASS] Restart button: container running
+[PASS] Delete button: container removed
+[PASS] Volume Create button: volume created
+[PASS] Volume Delete button: volume removed
+[PASS] Network Create button: network created
+[PASS] Network Delete button: network removed
+GUI core regression failures: 0

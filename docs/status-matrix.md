@@ -47,6 +47,7 @@
 | Podman API 服务代理环境 | 校机已实际验证（服务进程 `/proc/<pid>/environ` 含 HTTP_PROXY/HTTPS_PROXY/NO_PROXY；conf.d 与 containers.conf [engine] env 两处一致） | `tests/results/proxy-tests.txt` |
 | Docker Hub 拉取 | **全链路 PASS**：guest curl、Podman CLI、Windows Docker-compatible API 均成功拉取 `busybox:latest`。宿主 Mihomo 7890 可用（切到「美国高速05」ST 节点后），7897 未监听（预期）。 | `tests/results/proxy-tests.txt` |
 | GUI Pull Docker Hub（菜单实测） | **5 PASS / 0 FAIL**：真实鼠标点击 Images→Pull 输入→Pull 按钮触发 `PullImage status 200`，guest 内确认 `docker.io/library/hello-world:latest` 落盘。含断连会话下 `WM_APP+100 (1005)` handler 路径 | `tests/results/gui-pull-dockerhub.txt` |
+| GUI 核心回归（最终 exe） | **13 PASS / 0 FAIL**：用重建后的 exe 在代理 VM 上实测 Stop/Start/Restart/Delete、Volume 增删、Network 增删 | `tests/results/gui-core-regression.txt` |
 | 容器继承 guest 代理地址 | 已防止（`containers.conf [containers] http_proxy=false`）；仅 Podman 引擎/API 进程自身使用代理。 | `guest-provision.sh`, `configure_guest_proxy.bat` |
 | SSH 凭据 | 已实现（仓库私钥/固定口令移除；per-install 密钥 + fw_cfg 注入；SSH 关机实测 PASS） | 代码 + `proxy-tests.txt` |
 | QMP 健壮性 | 已实现（partial send、异步 event、id 匹配、timeout 断开；hostfwd 错误字符串） | `QmpClient.cpp` |
