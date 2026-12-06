@@ -1,3 +1,8 @@
+Windows 原生 GUI → Podman API → Guest Podman
+no vnc no podman machine
+
+发现qcw能满足我的无uac需求，不再维护
+
 # Dockless
 
 > **A lightweight, no-admin container environment for Windows, powered by QEMU + Podman.**
