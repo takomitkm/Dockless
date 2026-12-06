@@ -10,6 +10,11 @@ REM
 REM Example:
 REM   start_vm.bat 2G 2 16G tcg
 REM
+REM ACCEL is one of:
+REM   tcg   pure software emulation (default; no hardware virtualization)
+REM   whpx  Windows Hypervisor Platform (needs Hyper-V + nested virtualization)
+REM   auto  prefer whpx, fall back to tcg (QEMU's accel=whpx:tcg chain)
+REM
 REM Layout assumed (install dir and portable ZIP are identical):
 REM   <app>\Dockless.exe
 REM   <app>\scripts\start_vm.bat   <- this file
@@ -71,13 +76,17 @@ set "ACCEL=%~4"
 if "%RAM%"=="" set "RAM=2G"
 if "%CPU%"=="" set "CPU=2"
 if "%VMDK_SIZE%"=="" set "VMDK_SIZE=16G"
+REM Accelerator: tcg (default, no hardware virtualization needed),
+REM whpx (Hyper-V) or auto (prefer whpx, fall back to tcg).
 if "%ACCEL%"=="" set "ACCEL=tcg"
 if defined DOCKLESS_ACCEL set "ACCEL=%DOCKLESS_ACCEL%"
 if defined DOCKLESS_QMP_PORT (set "QMP_PORT=%DOCKLESS_QMP_PORT%") else (set "QMP_PORT=4445")
 
-REM Optional host HTTP/SOCKS proxy exposed to the guest., so the guest reaches the host proxy directly at
-REM http://10.0.2.2:<PROXY_PORT>. No guestfwd entry is needed (and
-REM guestfwd on 10.0.2.2 would collide with slirp's own gateway).
+REM Optional host HTTP/SOCKS proxy exposed to the guest. QEMU user-mode
+REM networking already maps the guest gateway 10.0.2.2 to the host loopback,
+REM so the guest reaches the host proxy directly at http://10.0.2.2:<PROXY_PORT>.
+REM No guestfwd entry is used (guestfwd on 10.0.2.2 would collide with
+REM slirp's own gateway).
 if defined DOCKLESS_PROXY_ENABLED (set "PROXY_ENABLED=%DOCKLESS_PROXY_ENABLED%") else (set "PROXY_ENABLED=0")
 if defined DOCKLESS_PROXY_SCHEME (set "PROXY_SCHEME=%DOCKLESS_PROXY_SCHEME%") else (set "PROXY_SCHEME=http")
 if defined DOCKLESS_PROXY_HOST (set "PROXY_HOST=%DOCKLESS_PROXY_HOST%") else (set "PROXY_HOST=127.0.0.1")
@@ -199,14 +208,32 @@ REM ============================================================
 if exist "%VM_LOG%" move /y "%VM_LOG%" "%PREV_LOG%" >nul 2>&1
 
 REM ============================================================
-REM CPU model: TCG uses "max" for maximum guest compatibility.
-REM WHPX is optional and is never the default.
+REM CPU model and accelerator selection
+REM
+REM   tcg  : pure software emulation. Works on every machine, no
+REM          hardware virtualization and no Hyper-V required.
+REM   whpx : Windows Hypervisor Platform. Needs Hyper-V + nested
+REM          virtualization; fails on hosts without them.
+REM   auto : prefer whpx, fall back to tcg (QEMU's accel=whpx:tcg
+REM          chain does this itself and prints "falling back to tcg").
+REM          Same install works on hosts with and without it.
 REM ============================================================
 
-if /I "%ACCEL%"=="tcg" (
-    set "CPU_MODEL=max"
-) else (
+if /I "%ACCEL%"=="auto" (
+    REM accel= chain lives on -machine, so -accel must not be passed.
+    set "MACHINE_OPT=q35,accel=whpx:tcg"
+    set "ACCEL_OPT="
+    REM "max" is not available under whpx - no host CPU model - and
+    REM qemu64 also runs fine under tcg.
     set "CPU_MODEL=qemu64,+cx16,+popcnt,+ssse3,+sse4.1,+sse4.2"
+) else (
+    set "MACHINE_OPT=q35"
+    set "ACCEL_OPT=-accel %ACCEL%"
+    if /I "%ACCEL%"=="tcg" (
+        set "CPU_MODEL=max"
+    ) else (
+        set "CPU_MODEL=qemu64,+cx16,+popcnt,+ssse3,+sse4.1,+sse4.2"
+    )
 )
 
 set "NETDEV=user,id=net0,hostfwd=tcp:127.0.0.1:2375-:2375,hostfwd=tcp:127.0.0.1:2222-:22"
@@ -242,13 +269,13 @@ echo.
 REM Record the exact command line for debugging/tests.
 > "%STATE_DIR%\qemu.cmdline" (
     echo REM %DATE% %TIME%
-    echo "%QEMU%" -L "%QEMU_ROOT%" -machine q35 -accel %ACCEL% -cpu %CPU_MODEL% -smp %CPU% -m %RAM% -kernel "%KERNEL_DIR%\vmlinuz-virt" -initrd "%KERNEL_DIR%\initramfs-virt" -append "root=/dev/vda rw rootfstype=ext4 console=ttyS0 net.ifnames=0 panic=1" -drive "file=%DISK%,if=virtio,format=qcow2" -netdev "%NETDEV%" -device "virtio-net-pci,netdev=net0" -qmp tcp:127.0.0.1:%QMP_PORT%,server,nowait -display none -serial "file:%VM_LOG%"
+    echo "%QEMU%" -L "%QEMU_ROOT%" -machine %MACHINE_OPT% %ACCEL_OPT% -cpu %CPU_MODEL% -smp %CPU% -m %RAM% -kernel "%KERNEL_DIR%\vmlinuz-virt" -initrd "%KERNEL_DIR%\initramfs-virt" -append "root=/dev/vda rw rootfstype=ext4 console=ttyS0 net.ifnames=0 panic=1" -drive "file=%DISK%,if=virtio,format=qcow2" -netdev "%NETDEV%" -device "virtio-net-pci,netdev=net0" -qmp tcp:127.0.0.1:%QMP_PORT%,server,nowait -display none -serial "file:%VM_LOG%"
 )
 
 "%QEMU%" ^
     -L "%QEMU_ROOT%" ^
-    -machine q35 ^
-    -accel %ACCEL% ^
+    -machine %MACHINE_OPT% ^
+    %ACCEL_OPT% ^
     -cpu %CPU_MODEL% ^
     -smp %CPU% ^
     -m %RAM% ^

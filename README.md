@@ -107,8 +107,20 @@ folder. A `portable.mode` marker keeps all VM data under `<folder>\data`.
 </Configuration>
 ```
 
-`tcg` is the default accelerator. `whpx` is an optional opt-in and is never
-required.
+`tcg` is the default accelerator and the only one that works on every
+machine — it needs no VT-x/AMD-V, no Hyper-V and no nested virtualization.
+
+`<Accel>` also accepts:
+
+| Value | Behaviour |
+|---|---|
+| `tcg` | Pure software emulation. Works everywhere, but slower. **Default.** |
+| `whpx` | Windows Hypervisor Platform. Needs Hyper-V *and* nested virtualization; fails on hosts without them. |
+| `auto` | Prefer `whpx`, fall back to `tcg` when it is unavailable (QEMU's `accel=whpx:tcg` chain). One install then works on both kinds of host. |
+
+Use `auto` when you ship the same build to mixed hardware and want the
+fastest path where it exists. The fallback is not silent: QEMU prints
+`falling back to tcg` on startup, and the VM log keeps the message.
 
 ## Development
 

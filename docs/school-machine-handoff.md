@@ -78,7 +78,9 @@ curl.exe http://127.0.0.1:2375/v1.40/containers/json
 4. 校机没有交互桌面：GUI 可启动、消息可投递，但 `TrackPopupMenu`/`GetForegroundWindow` 不可靠；GUI 自动化走 `WM_APP+100` 钩子（1005 = Pull）。
 5. Docker API 无认证，只绑 `127.0.0.1:2375`；不要转发到外部。
 6. 只有 Linux/amd64 容器；无 Windows 容器、无 ARM/binfmt、无 GPU/设备直通。
-7. 默认 VM 2G RAM/16G qcow2，TCG 比硬件虚拟化慢。
+7. 默认 VM 2G RAM/16G qcow2，TCG 比硬件虚拟化慢。若机器有 Hyper-V + 嵌套
+   虚拟化，`<Accel>auto</Accel>` 会自动优先 whpx、不可用时回退 tcg（QEMU
+   `accel=whpx:tcg` 链），同一份安装在两类机器都能用。
 8. **宿主机 D 盘空间不足会让 guest ext4 转只读**：2026-12-06 校机 D 盘仅剩
    ~4 GB 时出现 `I/O error, dev vda` → `Aborting journal` → `Remounting
    filesystem read-only`。此时 `/etc/conf.d/podman-api` 写不进去（保持 0 字节），

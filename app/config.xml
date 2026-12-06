@@ -9,7 +9,9 @@
 		<Ram>2G</Ram>
 		<Cpu>2</Cpu>
 		<Vmdksize>16G</Vmdksize>
-		<!-- TCG is the default: no VT-x/AMD-V/WHPX/Hyper-V requirement. -->
+		<!-- Accelerator: tcg (default, no VT-x/AMD-V/WHPX/Hyper-V needed),
+		     whpx (Hyper-V + nested virtualization) or auto (prefer whpx,
+		     fall back to tcg so one install works on both kinds of host). -->
 		<Accel>tcg</Accel>
 		<QmpPort>4445</QmpPort>
 	</Vm>

@@ -11,7 +11,7 @@ struct AppConfig {
     std::wstring vmRam = L"2G";
     std::wstring vmCpu = L"2";
     std::wstring vmDiskSize = L"16G";
-    std::wstring accel = L"tcg";   // QEMU accelerator; "whpx" only opt-in
+    std::wstring accel = L"tcg";   // QEMU accelerator: tcg | whpx | auto
     int qmpPort = 4445;            // QMP monitor, bound to 127.0.0.1
 
     // Host proxy exposed to the guest through QEMU user networking.
